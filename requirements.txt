@@ -2,3 +2,4 @@ datasets
 psycopg2-binary
 tqdm
 huggingface_hub
+requests

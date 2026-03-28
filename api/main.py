@@ -12,8 +12,11 @@ from datetime import date
 from typing import Optional
 
 import asyncpg
+from pathlib import Path
 from fastapi import FastAPI, Query, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
 
 # ---------------------------------------------------------------------------
@@ -137,7 +140,7 @@ async def search(
     fuente: Optional[str] = Query(None),
     page: int = Query(1, ge=1),
     per_page: int = Query(20, ge=1, le=100),
-    sort: str = Query("relevance", regex="^(relevance|fecha_desc|fecha_asc)$"),
+    sort: str = Query("relevance", pattern="^(relevance|fecha_desc|fecha_asc)$"),
 ):
     conditions: list[str] = []
     params: list = []
@@ -442,3 +445,18 @@ async def health():
         return {"status": "ok"}
     except Exception as e:
         raise HTTPException(status_code=503, detail=str(e))
+
+
+# ---------------------------------------------------------------------------
+# Frontend — serve index.html at root
+# ---------------------------------------------------------------------------
+
+FRONTEND_DIR = Path(__file__).parent / "frontend"
+
+
+@app.get("/")
+async def serve_frontend():
+    index = FRONTEND_DIR / "index.html"
+    if index.exists():
+        return FileResponse(index, media_type="text/html")
+    return {"message": "JurisArgentina API", "docs": "/docs"}

@@ -8,12 +8,23 @@ into PostgreSQL.
 Modes:
   --full            Paginate through ALL jurisprudence records (~900K)
   --update          Incremental: only records from last import date onward
-  --date-from/--date-to   Scrape a specific date range (YYYYMMDD)
+  --date-from/--date-to   Scrape a specific date range (YYYY or YYYY/MM)
 
 Usage examples:
   python scraper_saij.py --full
   python scraper_saij.py --update
-  python scraper_saij.py --date-from 20260101 --date-to 20260327
+  python scraper_saij.py --full --date-from 2026/01 --date-to 2026/03
+  python scraper_saij.py --update --fetch-detail
+
+API notes (validated against live SAIJ March 2026):
+  - Search URL: GET https://www.saij.gob.ar/busqueda
+  - Requires browser-like User-Agent header (plain curl UA gets 500)
+  - Requires session cookie (JSESSIONID) from visiting the homepage first
+  - Filtering is via the 'f' (facet) parameter, NOT via Lucene 'r' query
+  - Date filtering: Fecha/YYYY or Fecha/YYYY/MM in facets
+  - 'r' parameter is for text search; omit it to browse all records
+  - Total count field: searchResults.totalSearchResults
+  - Detail endpoint: GET /view-document?guid={uuid} -> data is a JSON string
 """
 
 import argparse
@@ -22,7 +33,7 @@ import logging
 import sys
 import time
 from datetime import datetime, timedelta
-from typing import Any, Optional
+from typing import Optional
 
 import psycopg2
 import psycopg2.extras
@@ -44,14 +55,22 @@ DB_CONFIG = {
 SAIJ_SEARCH_URL = "https://www.saij.gob.ar/busqueda"
 SAIJ_DETAIL_URL = "https://www.saij.gob.ar/view-document"
 SAIJ_BASE_URL = "https://www.saij.gob.ar"
+SAIJ_HOME_URL = "https://www.saij.gob.ar/"
 
 PAGE_SIZE = 100
-REQUEST_DELAY = 0.5  # seconds between requests
+REQUEST_DELAY = 0.5   # seconds between requests
 MAX_RETRIES = 3
-RETRY_BACKOFF = 2  # exponential backoff multiplier
-BATCH_SIZE = 100  # rows per INSERT batch
+RETRY_BACKOFF = 2     # exponential backoff multiplier
+BATCH_SIZE = 100      # rows per INSERT batch
 
-FACET_JURISPRUDENCIA = "Total|Tipo de Documento/Jurisprudencia|Fecha|Tribunal|Jurisdiccion"
+# Base facet for jurisprudence (Fallos + Sumarios + Sentencias)
+FACET_BASE = "Total|Tipo de Documento/Jurisprudencia"
+
+BROWSER_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -110,38 +129,62 @@ CREATE TABLE IF NOT EXISTS import_stats (
 """
 
 # ---------------------------------------------------------------------------
-# HTTP helpers
+# HTTP session with cookie support
 # ---------------------------------------------------------------------------
+
+_session: Optional[requests.Session] = None
+
+
+def get_session() -> requests.Session:
+    """Get or create a requests Session with SAIJ cookies."""
+    global _session
+    if _session is None:
+        _session = requests.Session()
+        _session.headers.update({
+            "Accept": "application/json",
+            "User-Agent": BROWSER_UA,
+            "Referer": SAIJ_HOME_URL,
+            "Accept-Language": "es-AR,es;q=0.9",
+        })
+        # Visit homepage to get JSESSIONID cookie (required by SAIJ)
+        log.info("Initializing session (fetching SAIJ homepage for cookies)...")
+        resp = _session.get(SAIJ_HOME_URL, timeout=30)
+        resp.raise_for_status()
+        log.info("Session initialized. Cookies: %s", list(_session.cookies.keys()))
+    return _session
 
 
 def request_with_retry(
-    method: str,
     url: str,
-    params: dict | None = None,
+    params: Optional[dict] = None,
     retries: int = MAX_RETRIES,
-    **kwargs,
 ) -> requests.Response:
-    """Make an HTTP request with retries and exponential backoff."""
+    """Make a GET request with retries and exponential backoff."""
+    session = get_session()
     for attempt in range(1, retries + 1):
         try:
-            resp = requests.request(
-                method,
-                url,
-                params=params,
-                headers={"Accept": "application/json", "User-Agent": "SAIJ-Scraper/1.0"},
-                timeout=30,
-                **kwargs,
-            )
+            resp = session.get(url, params=params, timeout=30)
             resp.raise_for_status()
             return resp
         except (requests.RequestException, requests.HTTPError) as exc:
             if attempt == retries:
                 raise
             wait = RETRY_BACKOFF ** attempt
-            log.warning("Request failed (attempt %d/%d): %s — retrying in %ds", attempt, retries, exc, wait)
+            log.warning(
+                "Request failed (attempt %d/%d): %s -- retrying in %ds",
+                attempt, retries, exc, wait,
+            )
             time.sleep(wait)
-    # unreachable but keeps linters happy
+            # Refresh session on failure (cookies may have expired)
+            if attempt == 2:
+                _session_reset()
     raise RuntimeError("request_with_retry exhausted retries")
+
+
+def _session_reset():
+    """Reset the HTTP session (forces re-fetching cookies on next call)."""
+    global _session
+    _session = None
 
 
 # ---------------------------------------------------------------------------
@@ -149,44 +192,96 @@ def request_with_retry(
 # ---------------------------------------------------------------------------
 
 
-def build_query(date_from: str | None = None, date_to: str | None = None) -> str:
-    """Build a Lucene query string. Dates in YYYYMMDD format."""
-    if date_from and date_to:
-        return f"+fecha:[{date_from} TO {date_to}]"
+def generate_date_facets(
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+) -> list:
+    """
+    Generate a list of facet strings for each month in the date range.
+
+    SAIJ filters dates via facet paths like:
+      Total|Tipo de Documento/Jurisprudencia|Fecha/2026/03
+
+    For full scrape (no dates), returns [FACET_BASE] to get everything.
+    For date ranges, returns one facet per month to allow progress tracking.
+
+    date_from/date_to format: YYYY/MM, YYYY, or YYYYMM
+    """
+    if not date_from and not date_to:
+        return [FACET_BASE]
+
+    def parse_date_arg(val, default_month_start):
+        """Parse a date argument into (year, month)."""
+        val = val.replace("-", "/")
+        parts = val.split("/")
+        if len(parts) == 1 and len(parts[0]) == 6:
+            return int(parts[0][:4]), int(parts[0][4:6])
+        elif len(parts) == 1 and len(parts[0]) == 8:
+            return int(parts[0][:4]), int(parts[0][4:6])
+        elif len(parts) == 1:
+            return int(parts[0]), default_month_start
+        else:
+            return int(parts[0]), int(parts[1])
+
     if date_from:
-        return f"+fecha:[{date_from} TO *]"
+        start_year, start_month = parse_date_arg(date_from, 1)
+    else:
+        start_year, start_month = 1900, 1
+
     if date_to:
-        return f"+fecha:[* TO {date_to}]"
-    return "+titulo: *"
+        end_year, end_month = parse_date_arg(date_to, 12)
+    else:
+        now = datetime.now()
+        end_year, end_month = now.year, now.month
+
+    facets = []
+    y, m = start_year, start_month
+    while (y, m) <= (end_year, end_month):
+        facets.append(f"{FACET_BASE}|Fecha/{y}/{m:02d}")
+        m += 1
+        if m > 12:
+            m = 1
+            y += 1
+
+    return facets
 
 
-def search_page(query: str, offset: int, page_size: int = PAGE_SIZE) -> dict:
+def search_page(facet: str, offset: int, page_size: int = PAGE_SIZE) -> dict:
     """Fetch one page of search results from SAIJ."""
     params = {
-        "r": query,
-        "o": offset,
-        "p": page_size,
-        "f": FACET_JURISPRUDENCIA,
-        "v": "colapsada",
+        "f": facet,
+        "o": str(offset),
+        "p": str(page_size),
     }
-    resp = request_with_retry("GET", SAIJ_SEARCH_URL, params=params)
+    resp = request_with_retry(SAIJ_SEARCH_URL, params=params)
     return resp.json()
 
 
-def get_total_results(query: str) -> int:
-    """Get total result count for a query without downloading all data."""
-    data = search_page(query, offset=0, page_size=1)
+def get_total_results(facet: str) -> int:
+    """Get total result count for a facet filter."""
+    data = search_page(facet, offset=0, page_size=1)
     try:
-        return int(data.get("searchResults", {}).get("totalCount", 0))
+        return int(data.get("searchResults", {}).get("totalSearchResults", 0))
     except (TypeError, ValueError):
         return 0
 
 
-def fetch_document_detail(uuid: str) -> dict | None:
-    """Fetch full document detail by UUID."""
+def fetch_document_detail(uuid: str) -> Optional[dict]:
+    """
+    Fetch full document detail by UUID.
+
+    The detail endpoint returns {"data": "<JSON string>", "guid": "..."}.
+    The 'data' field must be JSON.parse'd to get the actual document.
+    """
     try:
-        resp = request_with_retry("GET", SAIJ_DETAIL_URL, params={"guid": uuid})
-        return resp.json()
+        resp = request_with_retry(SAIJ_DETAIL_URL, params={"guid": uuid})
+        raw = resp.json()
+        data_str = raw.get("data", "")
+        if isinstance(data_str, str) and data_str:
+            return json.loads(data_str)
+        if isinstance(data_str, dict):
+            return data_str
+        return None
     except Exception as exc:
         log.warning("Failed to fetch detail for uuid=%s: %s", uuid, exc)
         return None
@@ -197,7 +292,7 @@ def fetch_document_detail(uuid: str) -> dict | None:
 # ---------------------------------------------------------------------------
 
 
-def safe_get(d: dict, *keys, default=None):
+def safe_get(d, *keys, default=None):
     """Safely traverse nested dicts."""
     current = d
     for k in keys:
@@ -208,151 +303,241 @@ def safe_get(d: dict, *keys, default=None):
     return current
 
 
-def parse_document_abstract(raw: str) -> dict | None:
-    """Parse the documentAbstract string (double-encoded JSON)."""
+def parse_document_abstract(raw) -> Optional[dict]:
+    """Parse the documentAbstract field (JSON string or dict)."""
     if not raw:
         return None
     try:
         if isinstance(raw, str):
             return json.loads(raw)
-        return raw
+        if isinstance(raw, dict):
+            return raw
+        return None
     except (json.JSONDecodeError, TypeError) as exc:
         log.debug("Failed to parse documentAbstract: %s", exc)
         return None
 
 
-def extract_voces(content: dict) -> list[str]:
+def extract_voces(content: dict) -> list:
     """Extract descriptor terms from the content."""
     descriptores = safe_get(content, "descriptores", "descriptor", default=[])
     if not isinstance(descriptores, list):
         descriptores = [descriptores]
     voces = []
     for desc in descriptores:
+        if not isinstance(desc, dict):
+            continue
         termino = safe_get(desc, "elegido", "termino")
         if termino:
-            voces.append(termino)
+            voces.append(str(termino))
     return voces
 
 
-def extract_sumario_text(content: dict) -> str | None:
-    """Extract sumario text, handling both single sumarios and lists."""
-    # Direct texto field
+def extract_sumario_text(content: dict) -> Optional[str]:
+    """Extract sumario text, handling both single sumarios and related lists."""
+    # Direct texto field (present on Sumario-type documents)
     texto = content.get("texto")
-    if texto:
+    if texto and isinstance(texto, str):
         return texto
 
-    # sumarios-relacionados
+    # sumarios-relacionados (present on Fallo-type documents)
     sumarios = content.get("sumarios-relacionados")
     if not sumarios:
         return None
+
+    # Can be {"sumario-relacionado": ["E0026452", ...]} (just IDs, no text)
+    # or a list of dicts with texto
     if isinstance(sumarios, dict):
+        related = sumarios.get("sumario-relacionado", [])
+        if isinstance(related, list) and related and isinstance(related[0], str):
+            return None  # Just reference IDs
         sumarios = [sumarios]
+
     if isinstance(sumarios, list):
         textos = []
         for s in sumarios:
-            t = s.get("texto") or safe_get(s, "document", "content", "texto")
-            if t:
-                textos.append(t)
+            if isinstance(s, dict):
+                t = s.get("texto") or safe_get(s, "document", "content", "texto")
+                if t:
+                    textos.append(str(t))
         return "\n\n---\n\n".join(textos) if textos else None
     return None
 
 
-def build_url(content: dict, uuid: str) -> str:
-    """Build the SAIJ URL for a document."""
-    # SAIJ uses friendly URLs but we can always fall back to UUID
+def build_url(content: dict, metadata: dict, uuid: str) -> str:
+    """Build the SAIJ URL for a document using friendly-url if available."""
+    friendly = metadata.get("friendly-url", {})
+    if isinstance(friendly, dict):
+        subdomain = friendly.get("subdomain", "")
+        description = friendly.get("description", "")
+        if subdomain and description:
+            return f"{SAIJ_BASE_URL}/{subdomain}/{description}"
+
     id_infojus = content.get("id-infojus", "")
     if id_infojus:
         return f"{SAIJ_BASE_URL}/{id_infojus}"
+
     return f"{SAIJ_BASE_URL}/view-document?guid={uuid}"
 
 
-def map_record(abstract_data: dict, detail_data: dict | None = None) -> dict | None:
+def parse_fecha(fecha_raw) -> Optional[object]:
+    """
+    Parse a date from SAIJ content.
+
+    SAIJ dates can be:
+    - "2026-01-22" (single date)
+    - "1987-05-22|1988-10-25|..." (pipe-separated, collapsed view)
+    - "20260122" (compact)
+
+    For pipe-separated dates, we take the last (most recent) one.
+    """
+    if not fecha_raw:
+        return None
+    fecha_raw = str(fecha_raw)
+
+    # Handle pipe-separated dates: take the last (most recent)
+    if "|" in fecha_raw:
+        dates = fecha_raw.split("|")
+        fecha_raw = dates[-1].strip()
+
+    for fmt in ("%Y-%m-%d", "%Y%m%d", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(fecha_raw[:10], fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def map_record(
+    abstract_data: dict,
+    detail_data: Optional[dict] = None,
+) -> Optional[dict]:
     """Map a parsed SAIJ document to our DB schema."""
-    doc = safe_get(abstract_data, "document")
+    doc = abstract_data.get("document")
     if not doc:
         return None
 
     content = doc.get("content", {})
     metadata_section = doc.get("metadata", {})
-
     uuid = metadata_section.get("uuid", "")
+
+    # Merge detail content if available (has more fields: magistrados, id-infojus, etc.)
+    detail_content = {}
+    detail_meta = {}
+    if detail_data:
+        detail_doc = detail_data.get("document", {})
+        detail_content = detail_doc.get("content", {})
+        detail_meta = detail_doc.get("metadata", {})
+
+    # Use detail content as base, overlay search abstract values that are non-empty
+    merged = {**detail_content}
+    for k, v in content.items():
+        if v is not None and v != "" and v != []:
+            merged[k] = v
+    merged_meta = {**detail_meta}
+    for k, v in metadata_section.items():
+        if v is not None and v != "":
+            merged_meta[k] = v
 
     # Determine id_externo: prefer id-infojus, then numero-fallo, then numero-sumario
     id_externo = (
-        content.get("id-infojus")
-        or content.get("numero-fallo")
-        or content.get("numero-sumario")
+        merged.get("id-infojus")
+        or merged.get("numero-fallo")
+        or merged.get("numero-sumario")
         or uuid
     )
     if not id_externo:
         return None
+    id_externo = str(id_externo)
 
     # Parse date
-    fecha_raw = content.get("fecha", "")
-    fecha = None
-    if fecha_raw:
-        for fmt in ("%Y%m%d", "%Y-%m-%d", "%d/%m/%Y"):
-            try:
-                fecha = datetime.strptime(fecha_raw[:10], fmt).date()
-                break
-            except ValueError:
-                continue
+    fecha = parse_fecha(merged.get("fecha", ""))
 
     # Magistrados can be a string or list
-    magistrados_raw = content.get("magistrados", "")
+    magistrados_raw = merged.get("magistrados", "")
     if isinstance(magistrados_raw, list):
         magistrados = ", ".join(str(m) for m in magistrados_raw)
+    elif magistrados_raw:
+        magistrados = str(magistrados_raw)
     else:
-        magistrados = str(magistrados_raw) if magistrados_raw else None
+        magistrados = None
 
-    voces = extract_voces(content)
-    sumario = extract_sumario_text(content)
+    voces = extract_voces(merged)
+    sumario = extract_sumario_text(merged)
 
-    # texto_completo from detail if available
+    # texto_completo: detail may have inline text or a PDF reference (texto-doc)
     texto_completo = None
-    if detail_data:
-        detail_content = safe_get(detail_data, "document", "content", default={})
-        texto_completo = detail_content.get("texto") or detail_content.get("texto-completo")
+    if detail_content:
+        tc = detail_content.get("texto")
+        if isinstance(tc, str):
+            texto_completo = tc
+        # texto-doc is a dict with PDF file info, not actual text -- skip it
 
     # Caratula: "sobre" or "titulo"
-    caratula = content.get("sobre") or content.get("titulo") or ""
+    caratula = merged.get("sobre") or merged.get("titulo") or None
 
-    # Materia from descriptores or metadata
-    materia = safe_get(content, "materia", "descripcion") or safe_get(content, "materia")
-    if isinstance(materia, dict):
-        materia = materia.get("descripcion", str(materia))
+    # Jurisdiccion
+    jurisdiccion_raw = merged.get("jurisdiccion")
+    if isinstance(jurisdiccion_raw, dict):
+        jurisdiccion = jurisdiccion_raw.get("descripcion")
+    elif isinstance(jurisdiccion_raw, str):
+        jurisdiccion = jurisdiccion_raw
+    else:
+        jurisdiccion = None
+
+    # Materia
+    materia_raw = merged.get("materia")
+    if isinstance(materia_raw, dict):
+        materia = materia_raw.get("descripcion", str(materia_raw))
+    elif isinstance(materia_raw, str):
+        materia = materia_raw
+    else:
+        materia = None
+
+    # Build URL
+    url_original = build_url(merged, merged_meta, uuid)
 
     # Build metadata JSONB with extra fields
-    extra_meta = {
-        "tipo-documento": content.get("tipo-documento"),
-        "id-infojus": content.get("id-infojus"),
-        "numero-fallo": content.get("numero-fallo"),
-        "numero-sumario": content.get("numero-sumario"),
-        "publicacion": content.get("publicacion"),
-        "notas": content.get("notas"),
-        "fuente-original": content.get("fuente"),
-    }
-    # Remove None values
-    extra_meta = {k: v for k, v in extra_meta.items() if v is not None}
+    extra_meta = {}
+    for key in [
+        "tipo-documento", "id-infojus", "numero-fallo", "numero-sumario",
+        "numero-interno", "publicacion", "notas", "tipo-tribunal",
+        "localidad", "provincia", "pais", "responsable",
+        "fecha-alta", "fecha-mod", "fecha-umod",
+    ]:
+        val = merged.get(key)
+        if val is not None:
+            extra_meta[key] = val
+
+    # Include sumarios-relacionados IDs if present
+    sumarios_rel = merged.get("sumarios-relacionados")
+    if isinstance(sumarios_rel, dict):
+        related_ids = sumarios_rel.get("sumario-relacionado", [])
+        if related_ids:
+            extra_meta["sumarios-relacionados"] = related_ids
+
+    # Include texto-doc PDF reference if present
+    texto_doc = merged.get("texto-doc")
+    if isinstance(texto_doc, dict):
+        extra_meta["texto-doc"] = texto_doc
 
     return {
         "fuente": "saij",
-        "id_externo": str(id_externo),
+        "id_externo": id_externo,
         "uuid_saij": uuid or None,
-        "tribunal": content.get("tribunal") or None,
-        "jurisdiccion": safe_get(content, "jurisdiccion", "descripcion")
-            or (content.get("jurisdiccion") if isinstance(content.get("jurisdiccion"), str) else None),
-        "materia": materia if isinstance(materia, str) else None,
+        "tribunal": merged.get("tribunal") or None,
+        "jurisdiccion": jurisdiccion,
+        "materia": materia,
         "fecha": fecha,
-        "caratula": caratula or None,
-        "actor": content.get("actor") or None,
-        "demandado": content.get("demandado") or None,
+        "caratula": caratula,
+        "actor": merged.get("actor") or None,
+        "demandado": merged.get("demandado") or None,
         "magistrados": magistrados,
-        "tipo_fallo": content.get("tipo-fallo") or None,
+        "tipo_fallo": merged.get("tipo-fallo") or None,
         "voces": voces if voces else None,
         "sumario": sumario,
         "texto_completo": texto_completo,
-        "url_original": build_url(content, uuid),
+        "url_original": url_original,
         "metadata": json.dumps(extra_meta, ensure_ascii=False),
     }
 
@@ -376,7 +561,7 @@ def ensure_schema(conn):
     log.info("Schema verified/created.")
 
 
-def upsert_batch(conn, records: list[dict]) -> int:
+def upsert_batch(conn, records: list) -> int:
     """Batch upsert records into fallos. Returns count of affected rows."""
     if not records:
         return 0
@@ -417,8 +602,11 @@ def upsert_batch(conn, records: list[dict]) -> int:
     return len(records)
 
 
-def get_last_import_date(conn) -> str | None:
-    """Get the date of the most recent successful import for SAIJ."""
+def get_last_import_date(conn) -> Optional[str]:
+    """
+    Get the date of the most recent successful import for SAIJ.
+    Returns format YYYY/MM for use with generate_date_facets.
+    """
     with conn.cursor() as cur:
         cur.execute("""
             SELECT details->>'date_to'
@@ -433,7 +621,7 @@ def get_last_import_date(conn) -> str | None:
 
         # Fallback: latest fecha in fallos from saij
         cur.execute("""
-            SELECT TO_CHAR(MAX(fecha), 'YYYYMMDD')
+            SELECT TO_CHAR(MAX(fecha), 'YYYY/MM')
             FROM fallos
             WHERE fuente = 'saij'
         """)
@@ -441,7 +629,7 @@ def get_last_import_date(conn) -> str | None:
         return row[0] if row and row[0] else None
 
 
-def create_import_stat(conn, mode: str, date_from: str | None, date_to: str | None) -> int:
+def create_import_stat(conn, mode: str, date_from: Optional[str], date_to: Optional[str]) -> int:
     """Insert an import_stats row and return its id."""
     with conn.cursor() as cur:
         cur.execute(
@@ -479,45 +667,48 @@ def update_import_stat(conn, stat_id: int, fetched: int, upserted: int, errors: 
 # ---------------------------------------------------------------------------
 
 
-def scrape(
-    query: str,
+def scrape_facet(
+    facet: str,
     conn,
     fetch_detail: bool = False,
-    stat_id: int | None = None,
-) -> tuple[int, int, int]:
+    dry_run: bool = False,
+    page_size: int = PAGE_SIZE,
+    pbar=None,
+) -> tuple:
     """
-    Run the scrape loop for a given query.
+    Scrape all records matching a single facet string.
     Returns (fetched, upserted, errors).
     """
-    total = get_total_results(query)
+    total = get_total_results(facet)
     if total == 0:
-        log.info("No results found for query: %s", query)
+        log.debug("No results for facet: %s", facet)
         return 0, 0, 0
 
-    log.info("Total results to scrape: %s", f"{total:,}")
+    label = facet.split("|")[-1] if "|" in facet else facet
+    log.info("  %s: %s records", label, f"{total:,}")
 
     fetched = 0
     upserted = 0
     errors = 0
-    batch: list[dict] = []
+    batch = []
 
-    pbar = tqdm(total=total, desc="Scraping SAIJ", unit="rec")
-
+    # SAIJ caps totalSearchResults at 100000 in some cases.
+    # We paginate until we get an empty result list.
     offset = 0
-    while offset < total:
+    while True:
         try:
-            data = search_page(query, offset)
+            data = search_page(facet, offset, page_size)
         except Exception as exc:
             log.error("Failed to fetch page at offset %d: %s", offset, exc)
             errors += 1
-            offset += PAGE_SIZE
-            pbar.update(PAGE_SIZE)
+            offset += page_size
             time.sleep(REQUEST_DELAY)
+            if offset > total + page_size:
+                break
             continue
 
         results = safe_get(data, "searchResults", "documentResultList", default=[])
         if not results:
-            log.warning("Empty result list at offset %d, stopping.", offset)
             break
 
         for item in results:
@@ -526,7 +717,8 @@ def scrape(
             if not abstract:
                 errors += 1
                 fetched += 1
-                pbar.update(1)
+                if pbar:
+                    pbar.update(1)
                 continue
 
             detail = None
@@ -543,10 +735,11 @@ def scrape(
                 errors += 1
 
             fetched += 1
-            pbar.update(1)
+            if pbar:
+                pbar.update(1)
 
             # Flush batch
-            if len(batch) >= BATCH_SIZE:
+            if len(batch) >= BATCH_SIZE and not dry_run:
                 try:
                     n = upsert_batch(conn, batch)
                     upserted += n
@@ -556,11 +749,11 @@ def scrape(
                     conn.rollback()
                 batch = []
 
-        offset += PAGE_SIZE
+        offset += page_size
         time.sleep(REQUEST_DELAY)
 
     # Flush remaining
-    if batch:
+    if batch and not dry_run:
         try:
             n = upsert_batch(conn, batch)
             upserted += n
@@ -569,12 +762,64 @@ def scrape(
             errors += len(batch)
             conn.rollback()
 
+    return fetched, upserted, errors
+
+
+def scrape(
+    facets: list,
+    conn,
+    fetch_detail: bool = False,
+    dry_run: bool = False,
+    stat_id: Optional[int] = None,
+    page_size: int = PAGE_SIZE,
+) -> tuple:
+    """
+    Run the full scrape across all facets.
+    Returns (total_fetched, total_upserted, total_errors).
+    """
+    # Calculate grand total across all facets for progress bar
+    log.info("Calculating totals for %d facet(s)...", len(facets))
+    grand_total = 0
+    facet_totals = []
+    for f in facets:
+        t = get_total_results(f)
+        facet_totals.append((f, t))
+        grand_total += t
+        time.sleep(REQUEST_DELAY)
+
+    if grand_total == 0:
+        log.info("No results found across all facets.")
+        return 0, 0, 0
+
+    log.info("Grand total across all facets: %s records", f"{grand_total:,}")
+
+    total_fetched = 0
+    total_upserted = 0
+    total_errors = 0
+
+    pbar = tqdm(total=grand_total, desc="Scraping SAIJ", unit="rec")
+
+    for facet, facet_total in facet_totals:
+        if facet_total == 0:
+            continue
+
+        f, u, e = scrape_facet(
+            facet, conn,
+            fetch_detail=fetch_detail,
+            dry_run=dry_run,
+            page_size=page_size,
+            pbar=pbar,
+        )
+        total_fetched += f
+        total_upserted += u
+        total_errors += e
+
     pbar.close()
 
-    if stat_id:
-        update_import_stat(conn, stat_id, fetched, upserted, errors)
+    if stat_id and not dry_run:
+        update_import_stat(conn, stat_id, total_fetched, total_upserted, total_errors)
 
-    return fetched, upserted, errors
+    return total_fetched, total_upserted, total_errors
 
 
 # ---------------------------------------------------------------------------
@@ -584,18 +829,29 @@ def scrape(
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Scrape SAIJ jurisprudence into PostgreSQL"
+        description="Scrape SAIJ jurisprudence into PostgreSQL",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  python scraper_saij.py --full
+  python scraper_saij.py --full --date-from 2026/01 --date-to 2026/03
+  python scraper_saij.py --update
+  python scraper_saij.py --update --fetch-detail
+  python scraper_saij.py --full --dry-run -v
+        """,
     )
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--full", action="store_true", help="Full scrape of all records")
-    mode.add_argument("--update", action="store_true", help="Incremental update from last import date")
+    mode.add_argument("--full", action="store_true",
+                      help="Full scrape of all records (or date range if specified)")
+    mode.add_argument("--update", action="store_true",
+                      help="Incremental update from last import date")
 
     parser.add_argument("--date-from", type=str, default=None,
-                        help="Start date YYYYMMDD (overrides --update auto-detection)")
+                        help="Start date: YYYY, YYYY/MM, or YYYYMM")
     parser.add_argument("--date-to", type=str, default=None,
-                        help="End date YYYYMMDD (default: today)")
+                        help="End date: YYYY, YYYY/MM, or YYYYMM (default: current month)")
     parser.add_argument("--fetch-detail", action="store_true",
-                        help="Also fetch full document detail (slower, 2x requests)")
+                        help="Also fetch full doc detail via /view-document (slower, 2x requests)")
     parser.add_argument("--page-size", type=int, default=PAGE_SIZE,
                         help=f"Results per page (default: {PAGE_SIZE}, max 100)")
     parser.add_argument("--dry-run", action="store_true",
@@ -612,56 +868,98 @@ def main():
     if args.verbose:
         logging.getLogger().setLevel(logging.DEBUG)
 
-    global PAGE_SIZE
-    PAGE_SIZE = min(args.page_size, 100)
-
-    # Connect to DB
-    log.info("Connecting to PostgreSQL at %s:%s/%s", DB_CONFIG["host"], DB_CONFIG["port"], DB_CONFIG["dbname"])
-    conn = get_connection()
-    ensure_schema(conn)
+    page_size = min(args.page_size, 100)
 
     # Determine date range
     date_from = args.date_from
-    date_to = args.date_to or datetime.now().strftime("%Y%m%d")
-
-    if args.update and not date_from:
-        last_date = get_last_import_date(conn)
-        if last_date:
-            # Start from the day after last import to avoid re-processing
-            try:
-                dt = datetime.strptime(last_date, "%Y%m%d")
-                date_from = (dt - timedelta(days=1)).strftime("%Y%m%d")  # overlap by 1 day for safety
-                log.info("Incremental update from %s (1 day overlap from last import %s)", date_from, last_date)
-            except ValueError:
-                date_from = last_date
-                log.info("Incremental update from %s", date_from)
-        else:
-            log.warning("No previous import found. Falling back to last 30 days.")
-            date_from = (datetime.now() - timedelta(days=30)).strftime("%Y%m%d")
+    date_to = args.date_to
+    if not date_to:
+        now = datetime.now()
+        date_to = f"{now.year}/{now.month:02d}"
 
     mode_label = "full" if args.full else "update"
 
-    if args.full:
-        query = build_query()  # all records
-        log.info("Mode: FULL scrape (all jurisprudence)")
+    if args.full and not date_from:
+        # Full scrape: no date filter, get everything
+        facets = [FACET_BASE]
+        log.info("Mode: FULL scrape (all jurisprudence, no date filter)")
+    elif args.full and date_from:
+        # Full with date range
+        facets = generate_date_facets(date_from, date_to)
+        log.info("Mode: FULL scrape, date range %s to %s (%d monthly facets)",
+                 date_from, date_to, len(facets))
     else:
-        query = build_query(date_from=date_from, date_to=date_to)
-        log.info("Mode: UPDATE from %s to %s", date_from, date_to)
+        # Update mode
+        conn_check = None
+        if not date_from:
+            log.info("Connecting to PostgreSQL to check last import date...")
+            try:
+                conn_check = get_connection()
+                ensure_schema(conn_check)
+                last_date = get_last_import_date(conn_check)
+                conn_check.close()
+                conn_check = None
+            except Exception as exc:
+                log.error("Cannot connect to DB to determine last import: %s", exc)
+                if conn_check:
+                    conn_check.close()
+                if not args.dry_run:
+                    return 1
+                last_date = None
 
-    log.info("Query: %s", query)
+            if last_date:
+                # Overlap by 1 month for safety (upsert handles duplicates)
+                parts = last_date.replace("-", "/").split("/")
+                y, m = int(parts[0]), int(parts[1]) if len(parts) > 1 else 1
+                m -= 1
+                if m < 1:
+                    m = 12
+                    y -= 1
+                date_from = f"{y}/{m:02d}"
+                log.info("Incremental from %s (1 month overlap from last import %s)",
+                         date_from, last_date)
+            else:
+                now = datetime.now()
+                three_months_ago = now - timedelta(days=90)
+                date_from = f"{three_months_ago.year}/{three_months_ago.month:02d}"
+                log.info("No previous import found. Defaulting to last 3 months from %s",
+                         date_from)
+
+        facets = generate_date_facets(date_from, date_to)
+        log.info("Mode: UPDATE from %s to %s (%d monthly facets)",
+                 date_from, date_to, len(facets))
+
+    if len(facets) <= 10:
+        log.info("Facets: %s", facets)
+    else:
+        log.info("Facets: %s ... (%d total)", facets[:3], len(facets))
+
+    # Connect to DB (or skip for dry run)
+    conn = None
+    if not args.dry_run:
+        log.info("Connecting to PostgreSQL at %s:%s/%s",
+                 DB_CONFIG["host"], DB_CONFIG["port"], DB_CONFIG["dbname"])
+        try:
+            conn = get_connection()
+            ensure_schema(conn)
+        except Exception as exc:
+            log.error("Failed to connect to PostgreSQL: %s", exc)
+            return 1
 
     # Create import stat
     stat_id = None
-    if not args.dry_run:
+    if conn and not args.dry_run:
         stat_id = create_import_stat(conn, mode_label, date_from, date_to)
 
     # Run scrape
     start = time.time()
     fetched, upserted, errors = scrape(
-        query=query,
+        facets=facets,
         conn=conn,
         fetch_detail=args.fetch_detail,
+        dry_run=args.dry_run,
         stat_id=stat_id,
+        page_size=page_size,
     )
     elapsed = time.time() - start
 
@@ -673,7 +971,9 @@ def main():
     log.info("  Errors:   %s", f"{errors:,}")
     log.info("=" * 60)
 
-    conn.close()
+    if conn:
+        conn.close()
+
     return 0 if errors == 0 else 1
 
 
