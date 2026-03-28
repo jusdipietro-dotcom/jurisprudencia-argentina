@@ -1,0 +1,444 @@
+"""
+FastAPI Search API for Argentine Jurisprudence Database.
+
+Provides full-text search over PostgreSQL with Spanish unaccent support,
+faceted filtering, pagination, and relevance scoring.
+"""
+
+import os
+import math
+import logging
+from datetime import date
+from typing import Optional
+
+import asyncpg
+from fastapi import FastAPI, Query, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "postgresql://juris_admin:JuR1sPrud3nc1a_2026!@76.13.71.141:5434/jurisprudencia",
+)
+
+POOL_MIN = int(os.getenv("POOL_MIN", "2"))
+POOL_MAX = int(os.getenv("POOL_MAX", "10"))
+
+logger = logging.getLogger("jurisprudencia_api")
+logging.basicConfig(level=logging.INFO)
+
+# ---------------------------------------------------------------------------
+# App lifecycle — connection pool
+# ---------------------------------------------------------------------------
+
+pool: Optional[asyncpg.Pool] = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global pool
+    logger.info("Creating connection pool...")
+    pool = await asyncpg.create_pool(
+        DATABASE_URL,
+        min_size=POOL_MIN,
+        max_size=POOL_MAX,
+        command_timeout=30,
+    )
+    logger.info("Connection pool created.")
+    yield
+    logger.info("Closing connection pool...")
+    await pool.close()
+    logger.info("Pool closed.")
+
+
+app = FastAPI(
+    title="Jurisprudencia Argentina API",
+    description="Full-text search API for Argentine case law",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+TABLE = "fallos"  # adjust if the actual table name differs
+
+
+def _row_to_dict(row: asyncpg.Record) -> dict:
+    """Convert an asyncpg Record to a plain dict, handling date serialisation."""
+    d = dict(row)
+    for k, v in d.items():
+        if isinstance(v, date):
+            d[k] = v.isoformat()
+    return d
+
+
+async def _estimate_count(conn, where_clause: str, params: list) -> int:
+    """
+    For unfiltered or very broad queries use the EXPLAIN trick to get a fast
+    row-count estimate.  For filtered queries fall back to real COUNT but with
+    a short timeout so the API stays responsive.
+    """
+    if not where_clause.strip():
+        # No filters — use pg_class estimate
+        row = await conn.fetchrow(
+            f"SELECT reltuples::bigint AS est FROM pg_class WHERE relname = $1",
+            TABLE,
+        )
+        if row and row["est"] and row["est"] > 0:
+            return int(row["est"])
+
+    # Filtered query — real count (with statement_timeout safety)
+    sql = f"SELECT COUNT(*) AS cnt FROM {TABLE}"
+    if where_clause:
+        sql += f" WHERE {where_clause}"
+    row = await conn.fetchrow(sql, *params)
+    return int(row["cnt"])
+
+
+def _build_ts_query_safe(raw: str) -> str:
+    """
+    Convert a user query string into a safe tsquery expression.
+    We split on whitespace and join with & (AND) so multi-word queries work.
+    Each token is wrapped in single quotes for plainto_tsquery-like safety,
+    but we build it manually so we can use websearch_to_tsquery when available.
+    """
+    # We'll rely on PostgreSQL's websearch_to_tsquery which handles quoting
+    # and operators naturally.  It is available since PG 11.
+    return raw.strip()
+
+
+# ---------------------------------------------------------------------------
+# GET /api/search
+# ---------------------------------------------------------------------------
+
+@app.get("/api/search")
+async def search(
+    q: Optional[str] = Query(None, description="Full-text search query"),
+    jurisdiccion: Optional[str] = Query(None),
+    materia: Optional[str] = Query(None),
+    tribunal: Optional[str] = Query(None, description="Partial match with ILIKE"),
+    fecha_desde: Optional[date] = Query(None),
+    fecha_hasta: Optional[date] = Query(None),
+    voces: Optional[str] = Query(None, description="Filter by voz/descriptor"),
+    fuente: Optional[str] = Query(None),
+    page: int = Query(1, ge=1),
+    per_page: int = Query(20, ge=1, le=100),
+    sort: str = Query("relevance", regex="^(relevance|fecha_desc|fecha_asc)$"),
+):
+    conditions: list[str] = []
+    params: list = []
+    idx = 1  # $1, $2, ... parameter index
+
+    # --- Full-text search ---------------------------------------------------
+    has_fts = False
+    if q and q.strip():
+        has_fts = True
+        conditions.append(
+            f"tsv_busqueda @@ websearch_to_tsquery('spanish_unaccent', ${idx})"
+        )
+        params.append(q.strip())
+        idx += 1
+
+    # --- Exact filters ------------------------------------------------------
+    if jurisdiccion:
+        conditions.append(f"jurisdiccion = ${idx}")
+        params.append(jurisdiccion)
+        idx += 1
+
+    if materia:
+        conditions.append(f"materia = ${idx}")
+        params.append(materia)
+        idx += 1
+
+    if tribunal:
+        conditions.append(f"tribunal ILIKE ${idx}")
+        params.append(f"%{tribunal}%")
+        idx += 1
+
+    if fecha_desde:
+        conditions.append(f"fecha >= ${idx}")
+        params.append(fecha_desde)
+        idx += 1
+
+    if fecha_hasta:
+        conditions.append(f"fecha <= ${idx}")
+        params.append(fecha_hasta)
+        idx += 1
+
+    if voces:
+        # voces column is expected to be text[] — use array contains
+        conditions.append(f"voces @> ARRAY[${idx}]::text[]")
+        params.append(voces)
+        idx += 1
+
+    if fuente:
+        conditions.append(f"fuente = ${idx}")
+        params.append(fuente)
+        idx += 1
+
+    where_clause = " AND ".join(conditions) if conditions else ""
+
+    # --- Sort ---------------------------------------------------------------
+    if sort == "relevance" and has_fts:
+        # We'll reference the ts_query again for ranking
+        fts_param_idx = 1  # q is always the first param when has_fts
+        order_by = f"ts_rank_cd(tsv_busqueda, websearch_to_tsquery('spanish_unaccent', ${fts_param_idx})) DESC, fecha DESC"
+    elif sort == "fecha_asc":
+        order_by = "fecha ASC NULLS LAST"
+    else:
+        # fecha_desc or relevance without FTS
+        order_by = "fecha DESC NULLS LAST"
+
+    # --- Build SELECT columns -----------------------------------------------
+    select_cols = [
+        "id",
+        "fuente",
+        "tribunal",
+        "jurisdiccion",
+        "materia",
+        "fecha",
+        "caratula",
+        "actor",
+        "demandado",
+        "magistrados",
+        "voces",
+        "url_original",
+    ]
+
+    # Sumario: truncated + highlighted if FTS
+    if has_fts:
+        fts_param_idx = 1
+        select_cols.append(
+            f"ts_headline('spanish_unaccent', COALESCE(sumario, ''), "
+            f"websearch_to_tsquery('spanish_unaccent', ${fts_param_idx}), "
+            f"'MaxWords=80, MinWords=30, MaxFragments=2, StartSel=<mark>, StopSel=</mark>') AS sumario"
+        )
+        select_cols.append(
+            f"ts_rank_cd(tsv_busqueda, websearch_to_tsquery('spanish_unaccent', ${fts_param_idx})) AS relevance"
+        )
+    else:
+        select_cols.append("LEFT(sumario, 500) AS sumario")
+        select_cols.append("0::float AS relevance")
+
+    offset = (page - 1) * per_page
+
+    select_sql = ", ".join(select_cols)
+    data_sql = f"SELECT {select_sql} FROM {TABLE}"
+    if where_clause:
+        data_sql += f" WHERE {where_clause}"
+    data_sql += f" ORDER BY {order_by} LIMIT ${idx} OFFSET ${idx + 1}"
+    params_data = params + [per_page, offset]
+
+    async with pool.acquire() as conn:
+        # Count + data in parallel using a transaction for consistency
+        total = await _estimate_count(conn, where_clause, params)
+        rows = await conn.fetch(data_sql, *params_data)
+
+        # --- Facets (aggregations) ------------------------------------------
+        # Run lightweight facet queries only when result set is filtered
+        facet_base = f"FROM {TABLE}"
+        if where_clause:
+            facet_base += f" WHERE {where_clause}"
+
+        facets_sql = f"""
+            SELECT
+                'jurisdiccion' AS facet, jurisdiccion AS name, COUNT(*) AS count
+            {facet_base} AND jurisdiccion IS NOT NULL
+            GROUP BY jurisdiccion
+            UNION ALL
+            SELECT
+                'materia', materia, COUNT(*)
+            {facet_base} AND materia IS NOT NULL
+            GROUP BY materia
+            UNION ALL
+            SELECT
+                'fuente', fuente, COUNT(*)
+            {facet_base} AND fuente IS NOT NULL
+            GROUP BY fuente
+        """ if where_clause else f"""
+            SELECT
+                'jurisdiccion' AS facet, jurisdiccion AS name, COUNT(*) AS count
+            FROM {TABLE} WHERE jurisdiccion IS NOT NULL
+            GROUP BY jurisdiccion
+            UNION ALL
+            SELECT
+                'materia', materia, COUNT(*)
+            FROM {TABLE} WHERE materia IS NOT NULL
+            GROUP BY materia
+            UNION ALL
+            SELECT
+                'fuente', fuente, COUNT(*)
+            FROM {TABLE} WHERE fuente IS NOT NULL
+            GROUP BY fuente
+        """
+
+        facet_rows = await conn.fetch(
+            facets_sql, *params if where_clause else []
+        )
+
+    # Organise facets
+    filters: dict = {"jurisdicciones": [], "materias": [], "fuentes": []}
+    facet_map = {
+        "jurisdiccion": "jurisdicciones",
+        "materia": "materias",
+        "fuente": "fuentes",
+    }
+    for fr in facet_rows:
+        key = facet_map.get(fr["facet"])
+        if key:
+            filters[key].append({"name": fr["name"], "count": fr["count"]})
+
+    # Sort facets by count desc
+    for k in filters:
+        filters[k].sort(key=lambda x: x["count"], reverse=True)
+
+    results = [_row_to_dict(r) for r in rows]
+
+    return {
+        "total": total,
+        "page": page,
+        "per_page": per_page,
+        "pages": math.ceil(total / per_page) if total else 0,
+        "results": results,
+        "filters": filters,
+    }
+
+
+# ---------------------------------------------------------------------------
+# GET /api/fallo/{id}
+# ---------------------------------------------------------------------------
+
+@app.get("/api/fallo/{fallo_id}")
+async def get_fallo(fallo_id: int):
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(f"SELECT * FROM {TABLE} WHERE id = $1", fallo_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Fallo not found")
+    return _row_to_dict(row)
+
+
+# ---------------------------------------------------------------------------
+# GET /api/stats
+# ---------------------------------------------------------------------------
+
+@app.get("/api/stats")
+async def stats():
+    async with pool.acquire() as conn:
+        total = await conn.fetchval(f"SELECT COUNT(*) FROM {TABLE}")
+
+        by_fuente = await conn.fetch(
+            f"SELECT fuente, COUNT(*) AS count FROM {TABLE} "
+            f"WHERE fuente IS NOT NULL GROUP BY fuente ORDER BY count DESC"
+        )
+        by_jurisdiccion = await conn.fetch(
+            f"SELECT jurisdiccion, COUNT(*) AS count FROM {TABLE} "
+            f"WHERE jurisdiccion IS NOT NULL GROUP BY jurisdiccion ORDER BY count DESC"
+        )
+        by_materia = await conn.fetch(
+            f"SELECT materia, COUNT(*) AS count FROM {TABLE} "
+            f"WHERE materia IS NOT NULL GROUP BY materia ORDER BY count DESC"
+        )
+        date_range = await conn.fetchrow(
+            f"SELECT MIN(fecha) AS min_fecha, MAX(fecha) AS max_fecha FROM {TABLE}"
+        )
+
+    return {
+        "total": total,
+        "by_fuente": [dict(r) for r in by_fuente],
+        "by_jurisdiccion": [dict(r) for r in by_jurisdiccion],
+        "by_materia": [dict(r) for r in by_materia],
+        "date_range": {
+            "min": date_range["min_fecha"].isoformat() if date_range["min_fecha"] else None,
+            "max": date_range["max_fecha"].isoformat() if date_range["max_fecha"] else None,
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# GET /api/voces
+# ---------------------------------------------------------------------------
+
+@app.get("/api/voces")
+async def voces_autocomplete(
+    q: str = Query(..., min_length=2, description="Partial match for autocomplete"),
+):
+    """
+    Autocomplete for voces/descriptores.
+    Unnests the voces array column and searches with ILIKE prefix match.
+    """
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            f"""
+            SELECT voz, COUNT(*) AS count
+            FROM (
+                SELECT UNNEST(voces) AS voz FROM {TABLE}
+            ) sub
+            WHERE voz ILIKE $1
+            GROUP BY voz
+            ORDER BY count DESC
+            LIMIT 20
+            """,
+            f"%{q}%",
+        )
+    return [{"voz": r["voz"], "count": r["count"]} for r in rows]
+
+
+# ---------------------------------------------------------------------------
+# GET /api/filters
+# ---------------------------------------------------------------------------
+
+@app.get("/api/filters")
+async def get_filters():
+    """Return all distinct filter values available in the database."""
+    async with pool.acquire() as conn:
+        jurisdicciones = await conn.fetch(
+            f"SELECT DISTINCT jurisdiccion FROM {TABLE} "
+            f"WHERE jurisdiccion IS NOT NULL ORDER BY jurisdiccion"
+        )
+        materias = await conn.fetch(
+            f"SELECT DISTINCT materia FROM {TABLE} "
+            f"WHERE materia IS NOT NULL ORDER BY materia"
+        )
+        tribunales = await conn.fetch(
+            f"SELECT DISTINCT tribunal FROM {TABLE} "
+            f"WHERE tribunal IS NOT NULL ORDER BY tribunal LIMIT 500"
+        )
+        fuentes = await conn.fetch(
+            f"SELECT DISTINCT fuente FROM {TABLE} "
+            f"WHERE fuente IS NOT NULL ORDER BY fuente"
+        )
+
+    return {
+        "jurisdicciones": [r["jurisdiccion"] for r in jurisdicciones],
+        "materias": [r["materia"] for r in materias],
+        "tribunales": [r["tribunal"] for r in tribunales],
+        "fuentes": [r["fuente"] for r in fuentes],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Health check
+# ---------------------------------------------------------------------------
+
+@app.get("/health")
+async def health():
+    try:
+        async with pool.acquire() as conn:
+            await conn.fetchval("SELECT 1")
+        return {"status": "ok"}
+    except Exception as e:
+        raise HTTPException(status_code=503, detail=str(e))

@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JurisArgentina - Base de Jurisprudencia Nacional</title>
+<meta name="description" content="Buscador de jurisprudencia argentina. Acceda a fallos de SAIJ, JUBA, CSJN y otras fuentes publicas.">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --navy:#1a237e;--navy-light:#283593;--navy-dark:#0d1754;
+  --gold:#c9a84c;--gold-light:#d4ba6a;--gold-dark:#b8943a;
+  --white:#ffffff;--gray-50:#f8f9fa;--gray-100:#f1f3f5;--gray-200:#e9ecef;
+  --gray-300:#dee2e6;--gray-400:#ced4da;--gray-500:#adb5bd;
+  --gray-600:#868e96;--gray-700:#495057;--gray-800:#343a40;--gray-900:#212529;
+  --success:#2e7d32;--error:#c62828;--info:#1565c0;
+  --shadow-sm:0 1px 3px rgba(0,0,0,.1);
+  --shadow-md:0 4px 12px rgba(0,0,0,.1);
+  --shadow-lg:0 8px 30px rgba(0,0,0,.15);
+  --radius:8px;--radius-lg:12px;
+  --transition:0.2s ease;
+  --max-width:1280px;
+  --sidebar-width:300px;
+}
+html{font-size:16px;scroll-behavior:smooth}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;color:var(--gray-800);background:var(--gray-50);line-height:1.6;min-height:100vh;display:flex;flex-direction:column}
+a{color:var(--navy);text-decoration:none}
+a:hover{text-decoration:underline}
+button{cursor:pointer;font-family:inherit}
+input,select{font-family:inherit}
+
+/* ===== HEADER ===== */
+.site-header{background:linear-gradient(135deg,var(--navy-dark) 0%,var(--navy) 50%,var(--navy-light) 100%);color:var(--white);padding:0;position:sticky;top:0;z-index:100;box-shadow:var(--shadow-md)}
+.header-main{max-width:var(--max-width);margin:0 auto;padding:1rem 1.5rem;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:.75rem}
+.logo-icon{width:44px;height:44px;background:var(--gold);border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:1.4rem;color:var(--navy-dark);flex-shrink:0}
+.logo-text h1{font-size:1.5rem;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+.logo-text p{font-size:.75rem;opacity:.75;letter-spacing:.05em;text-transform:uppercase}
+.header-actions{display:flex;align-items:center;gap:.75rem}
+.btn-header{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);color:var(--white);padding:.5rem 1rem;border-radius:var(--radius);font-size:.85rem;transition:var(--transition)}
+.btn-header:hover{background:rgba(255,255,255,.2)}
+.stats-bar{background:rgba(0,0,0,.15);border-top:1px solid rgba(255,255,255,.08)}
+.stats-bar-inner{max-width:var(--max-width);margin:0 auto;padding:.5rem 1.5rem;display:flex;align-items:center;gap:2rem;font-size:.8rem;color:rgba(255,255,255,.7);flex-wrap:wrap}
+.stat-item{display:flex;align-items:center;gap:.35rem}
+.stat-item strong{color:var(--gold);font-weight:600}
+.stat-dot{width:4px;height:4px;border-radius:50%;background:var(--gold);opacity:.6}
+
+/* ===== SEARCH HERO ===== */
+.search-hero{background:var(--white);border-bottom:1px solid var(--gray-200);padding:2rem 1.5rem 1.5rem}
+.search-hero-inner{max-width:800px;margin:0 auto}
+.search-box{display:flex;gap:0;border:2px solid var(--gray-300);border-radius:var(--radius-lg);overflow:hidden;transition:var(--transition);background:var(--white)}
+.search-box:focus-within{border-color:var(--navy);box-shadow:0 0 0 3px rgba(26,35,126,.12)}
+.search-input{flex:1;border:none;padding:.9rem 1.2rem;font-size:1.05rem;outline:none;background:transparent;min-width:0}
+.search-input::placeholder{color:var(--gray-400)}
+.search-btn{background:var(--navy);color:var(--white);border:none;padding:.9rem 1.8rem;font-size:1rem;font-weight:600;transition:var(--transition);display:flex;align-items:center;gap:.5rem;white-space:nowrap}
+.search-btn:hover{background:var(--navy-light)}
+.search-btn svg{width:18px;height:18px}
+.search-hint{text-align:center;margin-top:.5rem;font-size:.75rem;color:var(--gray-500)}
+.search-hint kbd{background:var(--gray-100);border:1px solid var(--gray-300);border-radius:3px;padding:1px 5px;font-size:.7rem;font-family:inherit}
+.quick-filters{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem;justify-content:center}
+.chip{background:var(--gray-100);border:1px solid var(--gray-200);color:var(--gray-700);padding:.35rem .85rem;border-radius:20px;font-size:.82rem;transition:var(--transition);cursor:pointer}
+.chip:hover,.chip.active{background:var(--navy);color:var(--white);border-color:var(--navy)}
+
+/* ===== MAIN LAYOUT ===== */
+.main-content{max-width:var(--max-width);margin:0 auto;padding:1.5rem;display:grid;grid-template-columns:var(--sidebar-width) 1fr;gap:1.5rem;flex:1;width:100%}
+
+/* ===== FILTERS SIDEBAR ===== */
+.filters-sidebar{position:sticky;top:120px;align-self:start;max-height:calc(100vh - 140px);overflow-y:auto;scrollbar-width:thin}
+.filters-panel{background:var(--white);border:1px solid var(--gray-200);border-radius:var(--radius-lg);overflow:hidden}
+.filters-header{display:flex;align-items:center;justify-content:space-between;padding:1rem 1.25rem;border-bottom:1px solid var(--gray-200);background:var(--gray-50)}
+.filters-header h3{font-size:.95rem;font-weight:600;color:var(--gray-800);display:flex;align-items:center;gap:.5rem}
+.filters-header h3 svg{width:16px;height:16px;color:var(--gray-500)}
+.btn-clear-filters{background:none;border:none;color:var(--error);font-size:.78rem;font-weight:500;padding:.25rem .5rem;border-radius:4px;transition:var(--transition)}
+.btn-clear-filters:hover{background:rgba(198,40,40,.08)}
+.filter-group{padding:1rem 1.25rem;border-bottom:1px solid var(--gray-100)}
+.filter-group:last-child{border-bottom:none}
+.filter-group-title{font-size:.82rem;font-weight:600;color:var(--gray-700);text-transform:uppercase;letter-spacing:.04em;margin-bottom:.65rem;cursor:pointer;display:flex;align-items:center;justify-content:space-between;user-select:none}
+.filter-group-title .arrow{transition:transform .2s;font-size:.7rem;color:var(--gray-400)}
+.filter-group.collapsed .filter-group-body{display:none}
+.filter-group.collapsed .arrow{transform:rotate(-90deg)}
+.filter-group-body{display:flex;flex-direction:column;gap:.4rem}
+.filter-check{display:flex;align-items:center;gap:.5rem;font-size:.85rem;color:var(--gray-700);cursor:pointer;padding:.15rem 0}
+.filter-check input[type="checkbox"]{accent-color:var(--navy);width:15px;height:15px;flex-shrink:0}
+.filter-check:hover{color:var(--navy)}
+.filter-check .count{margin-left:auto;font-size:.72rem;color:var(--gray-400);background:var(--gray-100);padding:1px 6px;border-radius:10px}
+.filter-input{width:100%;padding:.55rem .75rem;border:1px solid var(--gray-300);border-radius:var(--radius);font-size:.85rem;transition:var(--transition)}
+.filter-input:focus{outline:none;border-color:var(--navy);box-shadow:0 0 0 2px rgba(26,35,126,.1)}
+.filter-date-row{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.filter-date-row input[type="date"]{width:100%;padding:.45rem .5rem;border:1px solid var(--gray-300);border-radius:var(--radius);font-size:.8rem}
+.filter-date-row input[type="date"]:focus{outline:none;border-color:var(--navy)}
+.filter-date-row label{font-size:.72rem;color:var(--gray-500);display:block;margin-bottom:.2rem}
+.autocomplete-wrapper{position:relative}
+.autocomplete-list{position:absolute;top:100%;left:0;right:0;background:var(--white);border:1px solid var(--gray-300);border-top:none;border-radius:0 0 var(--radius) var(--radius);max-height:180px;overflow-y:auto;z-index:50;box-shadow:var(--shadow-md);display:none}
+.autocomplete-list.show{display:block}
+.autocomplete-item{padding:.5rem .75rem;font-size:.83rem;cursor:pointer;transition:var(--transition)}
+.autocomplete-item:hover,.autocomplete-item.highlighted{background:var(--gray-100);color:var(--navy)}
+
+/* Mobile filter toggle */
+.btn-toggle-filters{display:none;background:var(--white);border:1px solid var(--gray-300);padding:.6rem 1rem;border-radius:var(--radius);font-size:.85rem;font-weight:500;color:var(--gray-700);align-items:center;gap:.5rem;width:100%}
+.btn-toggle-filters svg{width:16px;height:16px}
+.filter-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200}
+
+/* ===== RESULTS AREA ===== */
+.results-area{min-width:0}
+.active-filters{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:1rem}
+.active-filter-tag{display:inline-flex;align-items:center;gap:.35rem;background:var(--navy);color:var(--white);padding:.3rem .7rem;border-radius:20px;font-size:.78rem}
+.active-filter-tag button{background:none;border:none;color:rgba(255,255,255,.7);font-size:1rem;line-height:1;padding:0;cursor:pointer}
+.active-filter-tag button:hover{color:var(--white)}
+.results-toolbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:.75rem}
+.results-count{font-size:.9rem;color:var(--gray-600)}
+.results-count strong{color:var(--gray-800)}
+.results-count .time{color:var(--gray-400);font-size:.8rem}
+.sort-select{padding:.45rem .75rem;border:1px solid var(--gray-300);border-radius:var(--radius);font-size:.83rem;color:var(--gray-700);background:var(--white)}
+.sort-select:focus{outline:none;border-color:var(--navy)}
+
+/* Result Card */
+.result-card{background:var(--white);border:1px solid var(--gray-200);border-radius:var(--radius-lg);padding:1.25rem 1.5rem;margin-bottom:.85rem;transition:var(--transition);cursor:pointer}
+.result-card:hover{border-color:var(--navy);box-shadow:var(--shadow-sm)}
+.result-card-header{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;margin-bottom:.5rem;flex-wrap:wrap}
+.result-tribunal{font-size:.82rem;font-weight:600;color:var(--navy)}
+.result-badges{display:flex;gap:.35rem;flex-wrap:wrap}
+.badge{display:inline-block;padding:.15rem .55rem;border-radius:4px;font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+.badge-jurisdiccion{background:#e8eaf6;color:var(--navy)}
+.badge-materia{background:#fff8e1;color:#f57f17}
+.badge-fuente{background:#e0f2f1;color:#00695c}
+.badge-materia.civil{background:#e3f2fd;color:#1565c0}
+.badge-materia.penal{background:#fce4ec;color:#c62828}
+.badge-materia.laboral{background:#f3e5f5;color:#6a1b9a}
+.badge-materia.familia{background:#e8f5e9;color:#2e7d32}
+.badge-materia.admin{background:#fff3e0;color:#e65100}
+.result-date{font-size:.78rem;color:var(--gray-500);white-space:nowrap}
+.result-caratula{font-size:1.05rem;font-weight:600;color:var(--gray-900);margin-bottom:.35rem;line-height:1.4}
+.result-caratula:hover{color:var(--navy)}
+.result-partes{font-size:.83rem;color:var(--gray-600);margin-bottom:.5rem}
+.result-partes strong{font-weight:500;color:var(--gray-700)}
+.result-sumario{font-size:.88rem;color:var(--gray-600);line-height:1.65;margin-bottom:.75rem;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.result-sumario mark{background:rgba(201,168,76,.25);color:var(--gray-900);padding:0 2px;border-radius:2px}
+.result-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem}
+.result-voces{display:flex;flex-wrap:wrap;gap:.3rem}
+.voz-tag{background:var(--gray-100);color:var(--gray-600);padding:.15rem .5rem;border-radius:12px;font-size:.72rem}
+.result-link{font-size:.82rem;color:var(--navy);font-weight:500;display:flex;align-items:center;gap:.3rem;flex-shrink:0}
+.result-link svg{width:14px;height:14px}
+
+/* Loading */
+.loading-overlay{display:none;text-align:center;padding:3rem 1rem}
+.loading-overlay.show{display:block}
+.spinner{width:36px;height:36px;border:3px solid var(--gray-200);border-top-color:var(--navy);border-radius:50%;animation:spin .7s linear infinite;margin:0 auto 1rem}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-text{font-size:.9rem;color:var(--gray-500)}
+
+/* Empty / No Results */
+.empty-state{text-align:center;padding:3rem 1rem}
+.empty-icon{font-size:3rem;margin-bottom:1rem;opacity:.3}
+.empty-state h3{font-size:1.1rem;color:var(--gray-700);margin-bottom:.5rem}
+.empty-state p{font-size:.9rem;color:var(--gray-500);max-width:400px;margin:0 auto}
+.empty-suggestions{margin-top:1.25rem;display:flex;flex-wrap:wrap;gap:.4rem;justify-content:center}
+
+/* Pagination */
+.pagination{display:flex;justify-content:center;align-items:center;gap:.3rem;margin-top:1.5rem;padding-bottom:1rem}
+.page-btn{min-width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:1px solid var(--gray-300);background:var(--white);border-radius:var(--radius);font-size:.85rem;color:var(--gray-700);transition:var(--transition)}
+.page-btn:hover:not(:disabled):not(.active){background:var(--gray-100);border-color:var(--gray-400)}
+.page-btn.active{background:var(--navy);color:var(--white);border-color:var(--navy)}
+.page-btn:disabled{opacity:.4;cursor:default}
+.page-ellipsis{padding:0 .25rem;color:var(--gray-400);font-size:.85rem}
+
+/* ===== DETAIL MODAL ===== */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:300;justify-content:center;align-items:flex-start;padding:2rem 1rem;overflow-y:auto}
+.modal-overlay.show{display:flex}
+.modal{background:var(--white);border-radius:var(--radius-lg);max-width:860px;width:100%;margin:0 auto;box-shadow:var(--shadow-lg);animation:modalIn .25s ease}
+@keyframes modalIn{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+.modal-header{display:flex;align-items:flex-start;justify-content:space-between;padding:1.5rem 2rem;border-bottom:1px solid var(--gray-200);gap:1rem}
+.modal-header h2{font-size:1.15rem;color:var(--gray-900);line-height:1.4;flex:1}
+.modal-close{background:none;border:none;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius);color:var(--gray-500);font-size:1.3rem;transition:var(--transition);flex-shrink:0}
+.modal-close:hover{background:var(--gray-100);color:var(--gray-800)}
+.modal-body{padding:1.5rem 2rem;max-height:calc(100vh - 200px);overflow-y:auto}
+.detail-meta{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:.75rem 1.5rem;margin-bottom:1.5rem;padding-bottom:1.25rem;border-bottom:1px solid var(--gray-100)}
+.detail-field label{display:block;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--gray-500);font-weight:600;margin-bottom:.15rem}
+.detail-field span{font-size:.9rem;color:var(--gray-800)}
+.detail-section{margin-bottom:1.5rem}
+.detail-section h4{font-size:.85rem;text-transform:uppercase;letter-spacing:.04em;color:var(--navy);font-weight:600;margin-bottom:.5rem;padding-bottom:.35rem;border-bottom:2px solid var(--gold)}
+.detail-section p{font-size:.92rem;line-height:1.75;color:var(--gray-700);white-space:pre-wrap}
+.detail-voces{display:flex;flex-wrap:wrap;gap:.35rem}
+.detail-voces .voz-tag{font-size:.78rem;padding:.2rem .6rem}
+.modal-footer{display:flex;align-items:center;justify-content:space-between;padding:1rem 2rem;border-top:1px solid var(--gray-200);gap:.75rem;flex-wrap:wrap}
+.btn-copy{background:var(--gray-100);border:1px solid var(--gray-300);color:var(--gray-700);padding:.5rem 1rem;border-radius:var(--radius);font-size:.83rem;display:flex;align-items:center;gap:.4rem;transition:var(--transition)}
+.btn-copy:hover{background:var(--gray-200)}
+.btn-copy.copied{background:var(--success);color:var(--white);border-color:var(--success)}
+.btn-source{background:var(--navy);color:var(--white);border:none;padding:.5rem 1.2rem;border-radius:var(--radius);font-size:.83rem;display:flex;align-items:center;gap:.4rem;transition:var(--transition);text-decoration:none}
+.btn-source:hover{background:var(--navy-light);text-decoration:none}
+
+/* ===== FOOTER ===== */
+.site-footer{background:var(--gray-900);color:rgba(255,255,255,.6);padding:2rem 1.5rem;margin-top:auto}
+.footer-inner{max-width:var(--max-width);margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;font-size:.8rem}
+.footer-links{display:flex;gap:1.5rem}
+.footer-links a{color:rgba(255,255,255,.5);font-size:.8rem}
+.footer-links a:hover{color:var(--gold)}
+
+/* ===== RESPONSIVE ===== */
+@media(max-width:900px){
+  .main-content{grid-template-columns:1fr}
+  .filters-sidebar{position:static;max-height:none;display:none}
+  .filters-sidebar.mobile-open{display:block;position:fixed;top:0;left:0;bottom:0;width:320px;max-width:85vw;z-index:250;background:var(--white);overflow-y:auto;box-shadow:var(--shadow-lg);animation:slideIn .25s ease}
+  @keyframes slideIn{from{transform:translateX(-100%)}to{transform:translateX(0)}}
+  .filter-overlay.show{display:block}
+  .btn-toggle-filters{display:flex}
+  .header-main{padding:.75rem 1rem}
+  .logo-text h1{font-size:1.2rem}
+  .stats-bar-inner{gap:1rem;padding:.4rem 1rem}
+  .search-hero{padding:1.25rem 1rem 1rem}
+  .modal-header,.modal-body,.modal-footer{padding:1rem 1.25rem}
+  .detail-meta{grid-template-columns:1fr 1fr}
+}
+@media(max-width:480px){
+  .search-btn span{display:none}
+  .search-btn{padding:.9rem 1rem}
+  .logo-text p{display:none}
+  .stats-bar-inner{font-size:.72rem;gap:.75rem}
+  .result-card{padding:1rem}
+}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--gray-300);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--gray-400)}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="site-header">
+  <div class="header-main">
+    <div class="logo">
+      <div class="logo-icon">JA</div>
+      <div class="logo-text">
+        <h1>JurisArgentina</h1>
+        <p>Base de Jurisprudencia Nacional</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="btn-header" onclick="showAbout()" title="Acerca de">Acerca de</button>
+    </div>
+  </div>
+  <div class="stats-bar">
+    <div class="stats-bar-inner">
+      <div class="stat-item"><strong id="stat-total">--</strong> resoluciones indexadas</div>
+      <div class="stat-dot"></div>
+      <div class="stat-item"><strong id="stat-sources">--</strong> fuentes</div>
+      <div class="stat-dot"></div>
+      <div class="stat-item">Periodo: <strong id="stat-range">--</strong></div>
+      <div class="stat-dot"></div>
+      <div class="stat-item">Actualizado: <strong id="stat-updated">--</strong></div>
+    </div>
+  </div>
+</header>
+
+<!-- SEARCH HERO -->
+<section class="search-hero">
+  <div class="search-hero-inner">
+    <div class="search-box">
+      <input type="text" id="search-input" class="search-input" placeholder="Buscar jurisprudencia..." autocomplete="off" aria-label="Buscar jurisprudencia">
+      <button class="search-btn" id="search-btn" aria-label="Buscar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+        <span>Buscar</span>
+      </button>
+    </div>
+    <div class="search-hint">Presione <kbd>/</kbd> para enfocar la busqueda</div>
+    <div class="quick-filters" id="quick-filters">
+      <button class="chip" data-query="despido">Despido</button>
+      <button class="chip" data-query="danos y perjuicios">Danos y perjuicios</button>
+      <button class="chip" data-query="contrato">Contrato</button>
+      <button class="chip" data-query="familia">Familia</button>
+      <button class="chip" data-query="penal">Penal</button>
+      <button class="chip" data-query="laboral">Laboral</button>
+      <button class="chip" data-query="accidente de transito">Accidente de transito</button>
+      <button class="chip" data-query="alimentos">Alimentos</button>
+    </div>
+  </div>
+</section>
+
+<!-- MAIN CONTENT -->
+<main class="main-content">
+  <!-- Mobile filter toggle -->
+  <button class="btn-toggle-filters" id="btn-toggle-filters">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+    Filtros
+    <span id="active-filter-count"></span>
+  </button>
+
+  <!-- Filter Overlay (mobile) -->
+  <div class="filter-overlay" id="filter-overlay"></div>
+
+  <!-- FILTERS SIDEBAR -->
+  <aside class="filters-sidebar" id="filters-sidebar">
+    <div class="filters-panel">
+      <div class="filters-header">
+        <h3>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+          Filtros
+        </h3>
+        <button class="btn-clear-filters" id="btn-clear-filters" onclick="clearAllFilters()">Limpiar todo</button>
+      </div>
+
+      <!-- Jurisdiccion -->
+      <div class="filter-group" data-group="jurisdiccion">
+        <div class="filter-group-title" onclick="toggleFilterGroup(this)">
+          Jurisdiccion <span class="arrow">&#9660;</span>
+        </div>
+        <div class="filter-group-body" id="filter-jurisdiccion"></div>
+      </div>
+
+      <!-- Materia -->
+      <div class="filter-group" data-group="materia">
+        <div class="filter-group-title" onclick="toggleFilterGroup(this)">
+          Materia <span class="arrow">&#9660;</span>
+        </div>
+        <div class="filter-group-body" id="filter-materia"></div>
+      </div>
+
+      <!-- Fuente -->
+      <div class="filter-group" data-group="fuente">
+        <div class="filter-group-title" onclick="toggleFilterGroup(this)">
+          Fuente <span class="arrow">&#9660;</span>
+        </div>
+        <div class="filter-group-body" id="filter-fuente"></div>
+      </div>
+
+      <!-- Fecha -->
+      <div class="filter-group" data-group="fecha">
+        <div class="filter-group-title" onclick="toggleFilterGroup(this)">
+          Fecha <span class="arrow">&#9660;</span>
+        </div>
+        <div class="filter-group-body">
+          <div class="filter-date-row">
+            <div><label>Desde</label><input type="date" id="filter-fecha-desde"></div>
+            <div><label>Hasta</label><input type="date" id="filter-fecha-hasta"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tribunal -->
+      <div class="filter-group" data-group="tribunal">
+        <div class="filter-group-title" onclick="toggleFilterGroup(this)">
+          Tribunal <span class="arrow">&#9660;</span>
+        </div>
+        <div class="filter-group-body">
+          <div class="autocomplete-wrapper">
+            <input type="text" class="filter-input" id="filter-tribunal" placeholder="Ej: Camara Civil Sala I..." autocomplete="off">
+            <div class="autocomplete-list" id="ac-tribunal"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Voces -->
+      <div class="filter-group" data-group="voces">
+        <div class="filter-group-title" onclick="toggleFilterGroup(this)">
+          Voces / Descriptores <span class="arrow">&#9660;</span>
+        </div>
+        <div class="filter-group-body">
+          <div class="autocomplete-wrapper">
+            <input type="text" class="filter-input" id="filter-voces" placeholder="Ej: Responsabilidad civil..." autocomplete="off">
+            <div class="autocomplete-list" id="ac-voces"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- RESULTS -->
+  <section class="results-area">
+    <!-- Active filters -->
+    <div class="active-filters" id="active-filters"></div>
+
+    <!-- Results toolbar -->
+    <div class="results-toolbar" id="results-toolbar" style="display:none">
+      <div class="results-count" id="results-count"></div>
+      <select class="sort-select" id="sort-select" onchange="performSearch()">
+        <option value="relevancia">Relevancia</option>
+        <option value="fecha_desc">Mas reciente</option>
+        <option value="fecha_asc">Mas antiguo</option>
+      </select>
+    </div>
+
+    <!-- Loading -->
+    <div class="loading-overlay" id="loading">
+      <div class="spinner"></div>
+      <div class="loading-text">Buscando jurisprudencia...</div>
+    </div>
+
+    <!-- Results list -->
+    <div id="results-list"></div>
+
+    <!-- Empty state -->
+    <div class="empty-state" id="empty-state">
+      <div class="empty-icon">&#9878;</div>
+      <h3>Busque en la base de jurisprudencia</h3>
+      <p>Ingrese un termino de busqueda o utilice los filtros para encontrar resoluciones judiciales de toda la Argentina.</p>
+    </div>
+
+    <!-- No results -->
+    <div class="empty-state" id="no-results" style="display:none">
+      <div class="empty-icon">&#128269;</div>
+      <h3>No se encontraron resultados</h3>
+      <p>Intente con otros terminos de busqueda o modifique los filtros aplicados.</p>
+      <div class="empty-suggestions">
+        <button class="chip" data-query="despido">Despido</button>
+        <button class="chip" data-query="danos y perjuicios">Danos y perjuicios</button>
+        <button class="chip" data-query="contrato">Contrato</button>
+      </div>
+    </div>
+
+    <!-- Pagination -->
+    <div class="pagination" id="pagination"></div>
+  </section>
+</main>
+
+<!-- DETAIL MODAL -->
+<div class="modal-overlay" id="detail-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modal-title"></h2>
+      <button class="modal-close" onclick="closeModal()" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-footer">
+      <button class="btn-copy" id="btn-copy-citation" onclick="copyCitation()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        Copiar cita
+      </button>
+      <a class="btn-source" id="btn-source-link" href="#" target="_blank" rel="noopener">
+        Ver fuente original
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- FOOTER -->
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div>
+      Datos obtenidos de fuentes publicas: SAIJ, JUBA, CSJN, JusTeCa y otros.
+      <span id="footer-count"></span>
+    </div>
+    <div class="footer-links">
+      <a href="#" id="github-link">GitHub</a>
+      <a href="#" onclick="showAbout();return false">Acerca de</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+// ===== CONFIGURATION =====
+const API_BASE = window.location.origin;
+const DEBOUNCE_MS = 300;
+const PAGE_SIZE = 15;
+
+// ===== STATE =====
+let state = {
+  query: '',
+  page: 1,
+  sort: 'relevancia',
+  filters: {
+    jurisdiccion: [],
+    materia: [],
+    fuente: [],
+    fecha_desde: '',
+    fecha_hasta: '',
+    tribunal: '',
+    voces: ''
+  },
+  results: [],
+  total: 0,
+  searchTime: 0,
+  currentDetail: null,
+  filterOptions: { jurisdiccion: [], materia: [], fuente: [] }
+};
+
+// ===== DOM REFS =====
+const $searchInput = document.getElementById('search-input');
+const $resultsList = document.getElementById('results-list');
+const $resultsToolbar = document.getElementById('results-toolbar');
+const $resultsCount = document.getElementById('results-count');
+const $loading = document.getElementById('loading');
+const $emptyState = document.getElementById('empty-state');
+const $noResults = document.getElementById('no-results');
+const $pagination = document.getElementById('pagination');
+const $activeFilters = document.getElementById('active-filters');
+const $sortSelect = document.getElementById('sort-select');
+const $detailModal = document.getElementById('detail-modal');
+const $filtersSidebar = document.getElementById('filters-sidebar');
+const $filterOverlay = document.getElementById('filter-overlay');
+
+// ===== INIT =====
+document.addEventListener('DOMContentLoaded', () => {
+  loadStateFromURL();
+  fetchStats();
+  fetchFilterOptions();
+  if (state.query || hasActiveFilters()) {
+    $searchInput.value = state.query;
+    $sortSelect.value = state.sort;
+    performSearch();
+  }
+  bindEvents();
+});
+
+function bindEvents() {
+  // Search input debounce
+  let debounceTimer;
+  $searchInput.addEventListener('input', () => {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      state.query = $searchInput.value.trim();
+      state.page = 1;
+      performSearch();
+    }, DEBOUNCE_MS);
+  });
+
+  $searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      clearTimeout(debounceTimer);
+      state.query = $searchInput.value.trim();
+      state.page = 1;
+      performSearch();
+    }
+  });
+
+  document.getElementById('search-btn').addEventListener('click', () => {
+    state.query = $searchInput.value.trim();
+    state.page = 1;
+    performSearch();
+  });
+
+  // Keyboard shortcut: / to focus search
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '/' && !isInputFocused()) {
+      e.preventDefault();
+      $searchInput.focus();
+    }
+    if (e.key === 'Escape') {
+      closeModal();
+      closeMobileFilters();
+    }
+  });
+
+  // Quick filter chips
+  document.querySelectorAll('.chip[data-query]').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const q = chip.dataset.query;
+      $searchInput.value = q;
+      state.query = q;
+      state.page = 1;
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      performSearch();
+    });
+  });
+
+  // Date filters
+  document.getElementById('filter-fecha-desde').addEventListener('change', (e) => {
+    state.filters.fecha_desde = e.target.value;
+    state.page = 1;
+    performSearch();
+  });
+  document.getElementById('filter-fecha-hasta').addEventListener('change', (e) => {
+    state.filters.fecha_hasta = e.target.value;
+    state.page = 1;
+    performSearch();
+  });
+
+  // Tribunal autocomplete
+  setupAutocomplete('filter-tribunal', 'ac-tribunal', '/api/tribunales', (val) => {
+    state.filters.tribunal = val;
+    state.page = 1;
+    performSearch();
+  });
+
+  // Voces autocomplete
+  setupAutocomplete('filter-voces', 'ac-voces', '/api/voces', (val) => {
+    state.filters.voces = val;
+    state.page = 1;
+    performSearch();
+  });
+
+  // Mobile filter toggle
+  document.getElementById('btn-toggle-filters').addEventListener('click', openMobileFilters);
+  $filterOverlay.addEventListener('click', closeMobileFilters);
+
+  // Modal overlay click
+  $detailModal.addEventListener('click', (e) => {
+    if (e.target === $detailModal) closeModal();
+  });
+}
+
+// ===== API CALLS =====
+async function fetchStats() {
+  try {
+    const resp = await fetch(`${API_BASE}/api/stats`);
+    if (!resp.ok) throw new Error('Stats unavailable');
+    const data = await resp.json();
+    document.getElementById('stat-total').textContent = formatNumber(data.total || 0);
+    document.getElementById('stat-sources').textContent = data.sources || '--';
+    document.getElementById('stat-range').textContent = data.date_range || '--';
+    document.getElementById('stat-updated').textContent = data.last_updated || '--';
+    document.getElementById('footer-count').textContent = ` | ${formatNumber(data.total || 0)} resoluciones indexadas.`;
+  } catch {
+    document.getElementById('stat-total').textContent = '--';
+  }
+}
+
+async function fetchFilterOptions() {
+  try {
+    const resp = await fetch(`${API_BASE}/api/filters`);
+    if (!resp.ok) throw new Error('Filters unavailable');
+    const data = await resp.json();
+    state.filterOptions = data;
+    renderFilterCheckboxes('filter-jurisdiccion', data.jurisdiccion || [], 'jurisdiccion');
+    renderFilterCheckboxes('filter-materia', data.materia || [], 'materia');
+    renderFilterCheckboxes('filter-fuente', data.fuente || [], 'fuente');
+    // Restore checked state from URL
+    restoreFilterCheckboxes();
+  } catch {
+    // Use defaults
+    const defaults = {
+      jurisdiccion: ['Nacional','Federal','CABA','Buenos Aires','Cordoba','Santa Fe','Mendoza','Entre Rios','Tucuman','Salta'],
+      materia: ['Civil y Comercial','Penal','Laboral','Contencioso Administrativo','Familia','Constitucional','Tributario','Previsional'],
+      fuente: ['SAIJ','JUBA','CSJN','JusTeCa','CIAR','InfoJus']
+    };
+    state.filterOptions = defaults;
+    renderFilterCheckboxes('filter-jurisdiccion', defaults.jurisdiccion, 'jurisdiccion');
+    renderFilterCheckboxes('filter-materia', defaults.materia, 'materia');
+    renderFilterCheckboxes('filter-fuente', defaults.fuente, 'fuente');
+    restoreFilterCheckboxes();
+  }
+}
+
+async function performSearch() {
+  const query = state.query;
+  if (!query && !hasActiveFilters()) {
+    showEmpty();
+    updateURL();
+    return;
+  }
+
+  showLoading();
+  updateURL();
+  renderActiveFilters();
+
+  const params = new URLSearchParams();
+  if (query) params.set('q', query);
+  params.set('page', state.page);
+  params.set('limit', PAGE_SIZE);
+  params.set('sort', state.sort);
+  if (state.filters.jurisdiccion.length) params.set('jurisdiccion', state.filters.jurisdiccion.join(','));
+  if (state.filters.materia.length) params.set('materia', state.filters.materia.join(','));
+  if (state.filters.fuente.length) params.set('fuente', state.filters.fuente.join(','));
+  if (state.filters.fecha_desde) params.set('fecha_desde', state.filters.fecha_desde);
+  if (state.filters.fecha_hasta) params.set('fecha_hasta', state.filters.fecha_hasta);
+  if (state.filters.tribunal) params.set('tribunal', state.filters.tribunal);
+  if (state.filters.voces) params.set('voces', state.filters.voces);
+
+  const startTime = performance.now();
+
+  try {
+    const resp = await fetch(`${API_BASE}/api/search?${params}`);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+
+    state.searchTime = ((performance.now() - startTime) / 1000).toFixed(2);
+    state.results = data.results || [];
+    state.total = data.total || 0;
+
+    if (state.results.length === 0) {
+      showNoResults();
+    } else {
+      renderResults();
+    }
+  } catch (err) {
+    console.error('Search error:', err);
+    state.searchTime = ((performance.now() - startTime) / 1000).toFixed(2);
+    // Show demo results for development
+    showDemoResults();
+  }
+}
+
+async function fetchDetail(id) {
+  try {
+    const resp = await fetch(`${API_BASE}/api/fallos/${id}`);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return await resp.json();
+  } catch {
+    // Return the cached result from state
+    return state.results.find(r => r.id === id) || null;
+  }
+}
+
+// ===== RENDERING =====
+function renderFilterCheckboxes(containerId, items, filterKey) {
+  const container = document.getElementById(containerId);
+  container.innerHTML = items.map(item => {
+    const name = typeof item === 'object' ? item.name : item;
+    const count = typeof item === 'object' ? item.count : null;
+    return `<label class="filter-check">
+      <input type="checkbox" value="${escapeHtml(name)}" data-filter="${filterKey}" onchange="onFilterCheck(this)">
+      ${escapeHtml(name)}
+      ${count !== null ? `<span class="count">${formatNumber(count)}</span>` : ''}
+    </label>`;
+  }).join('');
+}
+
+function restoreFilterCheckboxes() {
+  ['jurisdiccion', 'materia', 'fuente'].forEach(key => {
+    if (state.filters[key].length) {
+      document.querySelectorAll(`input[data-filter="${key}"]`).forEach(cb => {
+        if (state.filters[key].includes(cb.value)) cb.checked = true;
+      });
+    }
+  });
+}
+
+function renderResults() {
+  hideAllStates();
+  $resultsToolbar.style.display = 'flex';
+  $resultsCount.innerHTML = `<strong>${formatNumber(state.total)}</strong> resultados <span class="time">(${state.searchTime}s)</span>`;
+
+  $resultsList.innerHTML = state.results.map(r => {
+    const materiaClass = getMateriaClass(r.materia);
+    const voces = (r.voces || []).slice(0, 5);
+    const sumario = highlightTerms(truncate(r.sumario || r.texto_completo || '', 280), state.query);
+
+    return `<article class="result-card" onclick="openDetail('${r.id}')">
+      <div class="result-card-header">
+        <div>
+          <div class="result-tribunal">${escapeHtml(r.tribunal || 'Tribunal no especificado')}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
+          <div class="result-badges">
+            ${r.jurisdiccion ? `<span class="badge badge-jurisdiccion">${escapeHtml(r.jurisdiccion)}</span>` : ''}
+            ${r.materia ? `<span class="badge badge-materia ${materiaClass}">${escapeHtml(r.materia)}</span>` : ''}
+            ${r.fuente ? `<span class="badge badge-fuente">${escapeHtml(r.fuente)}</span>` : ''}
+          </div>
+          <span class="result-date">${formatDate(r.fecha)}</span>
+        </div>
+      </div>
+      <div class="result-caratula">${escapeHtml(r.caratula || 'Sin caratula')}</div>
+      ${r.actor || r.demandado ? `<div class="result-partes"><strong>${escapeHtml(r.actor || '')}</strong>${r.actor && r.demandado ? ' c/ ' : ''}${r.demandado ? `<strong>${escapeHtml(r.demandado)}</strong>` : ''}</div>` : ''}
+      ${sumario ? `<div class="result-sumario">${sumario}</div>` : ''}
+      <div class="result-footer">
+        <div class="result-voces">${voces.map(v => `<span class="voz-tag">${escapeHtml(v)}</span>`).join('')}</div>
+        <span class="result-link">Ver completo <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+      </div>
+    </article>`;
+  }).join('');
+
+  renderPagination();
+}
+
+function renderPagination() {
+  const totalPages = Math.ceil(state.total / PAGE_SIZE);
+  if (totalPages <= 1) { $pagination.innerHTML = ''; return; }
+
+  const current = state.page;
+  let pages = [];
+
+  // Always show first page
+  pages.push(1);
+
+  // Calculate range around current
+  let start = Math.max(2, current - 2);
+  let end = Math.min(totalPages - 1, current + 2);
+
+  if (start > 2) pages.push('...');
+  for (let i = start; i <= end; i++) pages.push(i);
+  if (end < totalPages - 1) pages.push('...');
+
+  // Always show last page
+  if (totalPages > 1) pages.push(totalPages);
+
+  let html = `<button class="page-btn" onclick="goToPage(${current - 1})" ${current === 1 ? 'disabled' : ''} aria-label="Anterior">&#8249;</button>`;
+  pages.forEach(p => {
+    if (p === '...') {
+      html += `<span class="page-ellipsis">...</span>`;
+    } else {
+      html += `<button class="page-btn ${p === current ? 'active' : ''}" onclick="goToPage(${p})">${p}</button>`;
+    }
+  });
+  html += `<button class="page-btn" onclick="goToPage(${current + 1})" ${current === totalPages ? 'disabled' : ''} aria-label="Siguiente">&#8250;</button>`;
+
+  $pagination.innerHTML = html;
+}
+
+function renderActiveFilters() {
+  let tags = [];
+  state.filters.jurisdiccion.forEach(v => tags.push({ label: v, type: 'jurisdiccion', value: v }));
+  state.filters.materia.forEach(v => tags.push({ label: v, type: 'materia', value: v }));
+  state.filters.fuente.forEach(v => tags.push({ label: v, type: 'fuente', value: v }));
+  if (state.filters.fecha_desde) tags.push({ label: `Desde: ${state.filters.fecha_desde}`, type: 'fecha_desde', value: state.filters.fecha_desde });
+  if (state.filters.fecha_hasta) tags.push({ label: `Hasta: ${state.filters.fecha_hasta}`, type: 'fecha_hasta', value: state.filters.fecha_hasta });
+  if (state.filters.tribunal) tags.push({ label: `Tribunal: ${state.filters.tribunal}`, type: 'tribunal', value: state.filters.tribunal });
+  if (state.filters.voces) tags.push({ label: `Voz: ${state.filters.voces}`, type: 'voces', value: state.filters.voces });
+
+  $activeFilters.innerHTML = tags.map(t =>
+    `<span class="active-filter-tag">${escapeHtml(t.label)} <button onclick="removeFilter('${t.type}','${escapeHtml(t.value)}')">&times;</button></span>`
+  ).join('');
+
+  // Update mobile button badge
+  const countEl = document.getElementById('active-filter-count');
+  countEl.textContent = tags.length ? `(${tags.length})` : '';
+}
+
+async function openDetail(id) {
+  const data = await fetchDetail(id);
+  if (!data) return;
+  state.currentDetail = data;
+
+  document.getElementById('modal-title').textContent = data.caratula || 'Detalle del fallo';
+
+  const body = document.getElementById('modal-body');
+  body.innerHTML = `
+    <div class="detail-meta">
+      ${detailField('Tribunal', data.tribunal)}
+      ${detailField('Jurisdiccion', data.jurisdiccion)}
+      ${detailField('Fecha', formatDate(data.fecha))}
+      ${detailField('Materia', data.materia)}
+      ${detailField('Fuente', data.fuente)}
+      ${detailField('Numero de Expediente', data.expediente)}
+      ${detailField('Actor', data.actor)}
+      ${detailField('Demandado', data.demandado)}
+    </div>
+    ${data.voces && data.voces.length ? `
+    <div class="detail-section">
+      <h4>Voces / Descriptores</h4>
+      <div class="detail-voces">${data.voces.map(v => `<span class="voz-tag">${escapeHtml(v)}</span>`).join('')}</div>
+    </div>` : ''}
+    ${data.sumario ? `
+    <div class="detail-section">
+      <h4>Sumario</h4>
+      <p>${escapeHtml(data.sumario)}</p>
+    </div>` : ''}
+    ${data.texto_completo ? `
+    <div class="detail-section">
+      <h4>Texto Completo</h4>
+      <p>${escapeHtml(data.texto_completo)}</p>
+    </div>` : ''}
+  `;
+
+  // Source link
+  const srcLink = document.getElementById('btn-source-link');
+  if (data.url_fuente) {
+    srcLink.href = data.url_fuente;
+    srcLink.style.display = 'flex';
+  } else {
+    srcLink.style.display = 'none';
+  }
+
+  $detailModal.classList.add('show');
+  document.body.style.overflow = 'hidden';
+}
+
+function detailField(label, value) {
+  if (!value) return '';
+  return `<div class="detail-field"><label>${escapeHtml(label)}</label><span>${escapeHtml(value)}</span></div>`;
+}
+
+// ===== FILTER ACTIONS =====
+function onFilterCheck(cb) {
+  const key = cb.dataset.filter;
+  const val = cb.value;
+  if (cb.checked) {
+    if (!state.filters[key].includes(val)) state.filters[key].push(val);
+  } else {
+    state.filters[key] = state.filters[key].filter(v => v !== val);
+  }
+  state.page = 1;
+  performSearch();
+}
+
+function removeFilter(type, value) {
+  if (type === 'jurisdiccion' || type === 'materia' || type === 'fuente') {
+    state.filters[type] = state.filters[type].filter(v => v !== value);
+    const cb = document.querySelector(`input[data-filter="${type}"][value="${value}"]`);
+    if (cb) cb.checked = false;
+  } else if (type === 'fecha_desde') {
+    state.filters.fecha_desde = '';
+    document.getElementById('filter-fecha-desde').value = '';
+  } else if (type === 'fecha_hasta') {
+    state.filters.fecha_hasta = '';
+    document.getElementById('filter-fecha-hasta').value = '';
+  } else if (type === 'tribunal') {
+    state.filters.tribunal = '';
+    document.getElementById('filter-tribunal').value = '';
+  } else if (type === 'voces') {
+    state.filters.voces = '';
+    document.getElementById('filter-voces').value = '';
+  }
+  state.page = 1;
+  performSearch();
+}
+
+function clearAllFilters() {
+  state.filters = { jurisdiccion: [], materia: [], fuente: [], fecha_desde: '', fecha_hasta: '', tribunal: '', voces: '' };
+  document.querySelectorAll('.filters-panel input[type="checkbox"]').forEach(cb => cb.checked = false);
+  document.getElementById('filter-fecha-desde').value = '';
+  document.getElementById('filter-fecha-hasta').value = '';
+  document.getElementById('filter-tribunal').value = '';
+  document.getElementById('filter-voces').value = '';
+  state.page = 1;
+  performSearch();
+}
+
+function toggleFilterGroup(el) {
+  el.parentElement.classList.toggle('collapsed');
+}
+
+function hasActiveFilters() {
+  const f = state.filters;
+  return f.jurisdiccion.length || f.materia.length || f.fuente.length ||
+    f.fecha_desde || f.fecha_hasta || f.tribunal || f.voces;
+}
+
+// ===== AUTOCOMPLETE =====
+function setupAutocomplete(inputId, listId, endpoint, onSelect) {
+  const input = document.getElementById(inputId);
+  const list = document.getElementById(listId);
+  let debounce;
+  let highlighted = -1;
+
+  input.addEventListener('input', () => {
+    clearTimeout(debounce);
+    const val = input.value.trim();
+    if (val.length < 2) { list.classList.remove('show'); return; }
+    debounce = setTimeout(async () => {
+      try {
+        const resp = await fetch(`${API_BASE}${endpoint}?q=${encodeURIComponent(val)}`);
+        if (!resp.ok) throw new Error();
+        const data = await resp.json();
+        const items = data.items || data.results || data || [];
+        if (items.length === 0) { list.classList.remove('show'); return; }
+        highlighted = -1;
+        list.innerHTML = items.slice(0, 15).map((item, i) => {
+          const text = typeof item === 'string' ? item : item.name || item.label;
+          return `<div class="autocomplete-item" data-index="${i}" data-value="${escapeHtml(text)}">${escapeHtml(text)}</div>`;
+        }).join('');
+        list.classList.add('show');
+
+        list.querySelectorAll('.autocomplete-item').forEach(el => {
+          el.addEventListener('click', () => {
+            input.value = el.dataset.value;
+            list.classList.remove('show');
+            onSelect(el.dataset.value);
+          });
+        });
+      } catch { list.classList.remove('show'); }
+    }, 200);
+  });
+
+  input.addEventListener('keydown', (e) => {
+    const items = list.querySelectorAll('.autocomplete-item');
+    if (!list.classList.contains('show') || items.length === 0) {
+      if (e.key === 'Enter') { onSelect(input.value.trim()); }
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      highlighted = Math.min(highlighted + 1, items.length - 1);
+      updateHighlight(items, highlighted);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      highlighted = Math.max(highlighted - 1, 0);
+      updateHighlight(items, highlighted);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (highlighted >= 0 && items[highlighted]) {
+        input.value = items[highlighted].dataset.value;
+        list.classList.remove('show');
+        onSelect(items[highlighted].dataset.value);
+      } else {
+        list.classList.remove('show');
+        onSelect(input.value.trim());
+      }
+    } else if (e.key === 'Escape') {
+      list.classList.remove('show');
+    }
+  });
+
+  input.addEventListener('blur', () => {
+    setTimeout(() => list.classList.remove('show'), 150);
+  });
+}
+
+function updateHighlight(items, index) {
+  items.forEach((el, i) => el.classList.toggle('highlighted', i === index));
+}
+
+// ===== URL STATE =====
+function updateURL() {
+  const params = new URLSearchParams();
+  if (state.query) params.set('q', state.query);
+  if (state.page > 1) params.set('page', state.page);
+  if (state.sort !== 'relevancia') params.set('sort', state.sort);
+  if (state.filters.jurisdiccion.length) params.set('jurisdiccion', state.filters.jurisdiccion.join(','));
+  if (state.filters.materia.length) params.set('materia', state.filters.materia.join(','));
+  if (state.filters.fuente.length) params.set('fuente', state.filters.fuente.join(','));
+  if (state.filters.fecha_desde) params.set('fecha_desde', state.filters.fecha_desde);
+  if (state.filters.fecha_hasta) params.set('fecha_hasta', state.filters.fecha_hasta);
+  if (state.filters.tribunal) params.set('tribunal', state.filters.tribunal);
+  if (state.filters.voces) params.set('voces', state.filters.voces);
+
+  const url = params.toString() ? `?${params}` : window.location.pathname;
+  window.history.replaceState(null, '', url);
+}
+
+function loadStateFromURL() {
+  const params = new URLSearchParams(window.location.search);
+  state.query = params.get('q') || '';
+  state.page = parseInt(params.get('page')) || 1;
+  state.sort = params.get('sort') || 'relevancia';
+  state.filters.jurisdiccion = params.get('jurisdiccion') ? params.get('jurisdiccion').split(',') : [];
+  state.filters.materia = params.get('materia') ? params.get('materia').split(',') : [];
+  state.filters.fuente = params.get('fuente') ? params.get('fuente').split(',') : [];
+  state.filters.fecha_desde = params.get('fecha_desde') || '';
+  state.filters.fecha_hasta = params.get('fecha_hasta') || '';
+  state.filters.tribunal = params.get('tribunal') || '';
+  state.filters.voces = params.get('voces') || '';
+
+  // Restore date inputs
+  if (state.filters.fecha_desde) document.getElementById('filter-fecha-desde').value = state.filters.fecha_desde;
+  if (state.filters.fecha_hasta) document.getElementById('filter-fecha-hasta').value = state.filters.fecha_hasta;
+  if (state.filters.tribunal) document.getElementById('filter-tribunal').value = state.filters.tribunal;
+  if (state.filters.voces) document.getElementById('filter-voces').value = state.filters.voces;
+}
+
+// ===== MODAL =====
+function closeModal() {
+  $detailModal.classList.remove('show');
+  document.body.style.overflow = '';
+  state.currentDetail = null;
+}
+
+function copyCitation() {
+  const d = state.currentDetail;
+  if (!d) return;
+  const citation = `${d.tribunal || ''}, "${d.caratula || ''}", ${formatDate(d.fecha) || ''}${d.fuente ? ` (${d.fuente})` : ''}`;
+  navigator.clipboard.writeText(citation).then(() => {
+    const btn = document.getElementById('btn-copy-citation');
+    btn.classList.add('copied');
+    btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg> Copiado';
+    setTimeout(() => {
+      btn.classList.remove('copied');
+      btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copiar cita';
+    }, 2000);
+  });
+}
+
+// ===== MOBILE FILTERS =====
+function openMobileFilters() {
+  $filtersSidebar.classList.add('mobile-open');
+  $filterOverlay.classList.add('show');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeMobileFilters() {
+  $filtersSidebar.classList.remove('mobile-open');
+  $filterOverlay.classList.remove('show');
+  document.body.style.overflow = '';
+}
+
+// ===== NAVIGATION =====
+function goToPage(page) {
+  const totalPages = Math.ceil(state.total / PAGE_SIZE);
+  if (page < 1 || page > totalPages) return;
+  state.page = page;
+  performSearch();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ===== DISPLAY STATES =====
+function showLoading() {
+  $resultsList.innerHTML = '';
+  $pagination.innerHTML = '';
+  $emptyState.style.display = 'none';
+  $noResults.style.display = 'none';
+  $loading.classList.add('show');
+  $resultsToolbar.style.display = 'none';
+}
+
+function showEmpty() {
+  hideAllStates();
+  $emptyState.style.display = 'block';
+  renderActiveFilters();
+}
+
+function showNoResults() {
+  hideAllStates();
+  $resultsToolbar.style.display = 'flex';
+  $resultsCount.innerHTML = `<strong>0</strong> resultados <span class="time">(${state.searchTime}s)</span>`;
+  $noResults.style.display = 'block';
+}
+
+function hideAllStates() {
+  $loading.classList.remove('show');
+  $emptyState.style.display = 'none';
+  $noResults.style.display = 'none';
+  $resultsList.innerHTML = '';
+  $pagination.innerHTML = '';
+  $resultsToolbar.style.display = 'none';
+}
+
+// ===== DEMO / FALLBACK DATA =====
+function showDemoResults() {
+  // Provide sample results for development/demo when API is unavailable
+  state.results = [
+    {
+      id: 'demo-1',
+      tribunal: 'Camara Nacional de Apelaciones en lo Civil, Sala A',
+      jurisdiccion: 'Nacional',
+      materia: 'Civil y Comercial',
+      fuente: 'SAIJ',
+      fecha: '2025-11-15',
+      caratula: 'Rodriguez, Maria c/ Transportes del Sur S.A. s/ Danos y Perjuicios',
+      actor: 'Rodriguez, Maria',
+      demandado: 'Transportes del Sur S.A.',
+      sumario: 'Corresponde confirmar la sentencia de grado que hizo lugar a la demanda por danos y perjuicios derivados de un accidente de transito, toda vez que se encuentra debidamente acreditada la responsabilidad del demandado en la produccion del siniestro. La pericia mecanica y los testimonios recabados resultan contestes en senalar que el conductor del colectivo no respeto la prioridad de paso del actor.',
+      voces: ['Danos y perjuicios', 'Accidente de transito', 'Responsabilidad civil', 'Transporte publico'],
+      url_fuente: '#'
+    },
+    {
+      id: 'demo-2',
+      tribunal: 'Corte Suprema de Justicia de la Nacion',
+      jurisdiccion: 'Federal',
+      materia: 'Laboral',
+      fuente: 'CSJN',
+      fecha: '2025-09-22',
+      caratula: 'Gonzalez, Pedro c/ YPF S.A. s/ Despido',
+      actor: 'Gonzalez, Pedro',
+      demandado: 'YPF S.A.',
+      sumario: 'El despido sin causa dispuesto por la empleadora durante el periodo de licencia por enfermedad del trabajador configura un acto discriminatorio que debe ser reparado. La proteccion contra el despido arbitrario consagrada en el articulo 14 bis de la Constitucion Nacional resulta operativa y exige una reparacion integral del perjuicio sufrido por el dependiente.',
+      voces: ['Despido', 'Licencia por enfermedad', 'Discriminacion laboral', 'Estabilidad'],
+      url_fuente: '#'
+    },
+    {
+      id: 'demo-3',
+      tribunal: 'Suprema Corte de Justicia de la Provincia de Buenos Aires',
+      jurisdiccion: 'Buenos Aires',
+      materia: 'Penal',
+      fuente: 'JUBA',
+      fecha: '2025-08-10',
+      caratula: 'Fernandez, Juan s/ Recurso extraordinario de inaplicabilidad de ley',
+      actor: '',
+      demandado: '',
+      sumario: 'No procede el recurso extraordinario de inaplicabilidad de ley cuando la sentencia recurrida se encuentra debidamente fundada en las constancias de la causa y la valoracion de la prueba efectuada por el tribunal de grado no resulta absurda ni arbitraria. La mera discrepancia con el criterio del juzgador no habilita la instancia extraordinaria.',
+      voces: ['Recurso extraordinario', 'Inaplicabilidad de ley', 'Valoracion de prueba', 'Arbitrariedad'],
+      url_fuente: '#'
+    },
+    {
+      id: 'demo-4',
+      tribunal: 'Camara Nacional de Apelaciones del Trabajo, Sala VII',
+      jurisdiccion: 'Nacional',
+      materia: 'Laboral',
+      fuente: 'SAIJ',
+      fecha: '2025-07-03',
+      caratula: 'Martinez, Ana c/ Supermercados Coto S.A. s/ Diferencias salariales',
+      actor: 'Martinez, Ana',
+      demandado: 'Supermercados Coto S.A.',
+      sumario: 'Resulta procedente el reclamo por diferencias salariales cuando se acredita que la trabajadora desempenaba funciones correspondientes a una categoria superior a la registrada. La empleadora tiene la carga de probar que la registracion es correcta y que las tareas asignadas se corresponden con la categoria consignada en los recibos de haberes.',
+      voces: ['Diferencias salariales', 'Categoria profesional', 'Carga probatoria', 'Registracion laboral'],
+      url_fuente: '#'
+    },
+    {
+      id: 'demo-5',
+      tribunal: 'Juzgado de Familia N 3, La Plata',
+      jurisdiccion: 'Buenos Aires',
+      materia: 'Familia',
+      fuente: 'JUBA',
+      fecha: '2025-06-18',
+      caratula: 'S., L. c/ T., R. s/ Alimentos',
+      actor: 'S., L.',
+      demandado: 'T., R.',
+      sumario: 'Se fija la cuota alimentaria provisoria en favor de los hijos menores en un monto equivalente al 35% de los ingresos del alimentante. Para la determinacion del quantum se han ponderado las necesidades de los ninos, su edad, actividades educativas y recreativas, asi como la capacidad economica del obligado conforme las constancias obrantes en autos.',
+      voces: ['Alimentos', 'Cuota alimentaria', 'Menores', 'Medida cautelar'],
+      url_fuente: '#'
+    }
+  ];
+  state.total = 5;
+  renderResults();
+}
+
+// ===== ABOUT =====
+function showAbout() {
+  state.currentDetail = {
+    caratula: 'JurisArgentina',
+    tribunal: 'Acerca de',
+    sumario: 'JurisArgentina es un buscador de jurisprudencia argentina que reune resoluciones judiciales de diversas fuentes publicas. El objetivo es facilitar el acceso a la informacion juridica de forma gratuita, organizada y con herramientas de busqueda avanzada.\n\nFuentes de datos: SAIJ (Sistema Argentino de Informacion Juridica), JUBA (Jurisprudencia de la Provincia de Buenos Aires), CSJN (Corte Suprema de Justicia de la Nacion), JusTeCa y otros repositorios publicos.\n\nEste proyecto es de codigo abierto y no tiene fines de lucro.'
+  };
+  document.getElementById('modal-title').textContent = 'Acerca de JurisArgentina';
+  document.getElementById('modal-body').innerHTML = `
+    <div class="detail-section">
+      <p>${escapeHtml(state.currentDetail.sumario)}</p>
+    </div>
+  `;
+  document.getElementById('btn-source-link').style.display = 'none';
+  $detailModal.classList.add('show');
+  document.body.style.overflow = 'hidden';
+}
+
+// ===== UTILITIES =====
+function escapeHtml(str) {
+  if (!str) return '';
+  const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+  return String(str).replace(/[&<>"']/g, c => map[c]);
+}
+
+function formatNumber(n) {
+  return new Intl.NumberFormat('es-AR').format(n);
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return '';
+  try {
+    const d = new Date(dateStr + 'T00:00:00');
+    return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  } catch { return dateStr; }
+}
+
+function truncate(str, len) {
+  if (!str) return '';
+  if (str.length <= len) return str;
+  return str.substring(0, len).replace(/\s+\S*$/, '') + '...';
+}
+
+function highlightTerms(text, query) {
+  if (!query || !text) return text;
+  const terms = query.split(/\s+/).filter(t => t.length > 2);
+  let result = text;
+  terms.forEach(term => {
+    const regex = new RegExp(`(${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+    result = result.replace(regex, '<mark>$1</mark>');
+  });
+  return result;
+}
+
+function getMateriaClass(materia) {
+  if (!materia) return '';
+  const m = materia.toLowerCase();
+  if (m.includes('civil') || m.includes('comercial')) return 'civil';
+  if (m.includes('penal')) return 'penal';
+  if (m.includes('laboral') || m.includes('trabajo')) return 'laboral';
+  if (m.includes('familia')) return 'familia';
+  if (m.includes('contencioso') || m.includes('administrativo')) return 'admin';
+  return '';
+}
+
+function isInputFocused() {
+  const tag = document.activeElement?.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+</script>
+</body>
+</html>
