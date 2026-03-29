@@ -1,0 +1,307 @@
+{
+  "name": "JurisArgentina - Publicar Fallos Nuevos",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "schedule",
+      "name": "⏰ Cada 6 horas",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://jurisprudencia-db:5432",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": []
+        },
+        "options": {}
+      },
+      "id": "query_db",
+      "name": "📥 Buscar Fallos Nuevos",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [440, 300],
+      "credentials": {},
+      "notes": "PENDIENTE: Configurar credencial PostgreSQL desde n8n UI"
+    },
+    {
+      "parameters": {
+        "url": "https://n8n.abogadoenquilmes.com/webhook/juris-published-get",
+        "options": {}
+      },
+      "id": "get_published",
+      "name": "📋 Leer Publicados",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Filtrar fallos que no fueron publicados\nconst fallos = $('📥 Buscar Fallos Nuevos').all();\nconst published = $('📋 Leer Publicados').first().json.publishedIds || [];\nconst publishedSet = new Set(published);\n\nconst nuevos = fallos.filter(f => !publishedSet.has(String(f.json.id)));\n\nif (nuevos.length === 0) {\n  return []; // No hay fallos nuevos\n}\n\n// Tomar solo el primero (publicar de a uno)\nconst fallo = nuevos[0].json;\nreturn [{\n  json: {\n    id: fallo.id,\n    fuente: fallo.fuente,\n    tribunal: fallo.tribunal || 'Tribunal no especificado',\n    jurisdiccion: fallo.jurisdiccion || '',\n    materia: fallo.materia || '',\n    fecha: fallo.fecha || '',\n    caratula: fallo.caratula || 'Sin caratula',\n    sumario: (fallo.sumario || '').substring(0, 3000),\n    texto_completo: (fallo.texto_completo || '').substring(0, 5000),\n    voces: fallo.voces || [],\n    magistrados: fallo.magistrados || '',\n    url_original: fallo.url_original || ''\n  }\n}];"
+      },
+      "id": "filtrar",
+      "name": "🧹 Filtrar No Publicados",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 400]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Sos un abogado argentino experto en jurisprudencia. Analiza el siguiente fallo judicial y genera 3 versiones de contenido para publicar:\n\n**FALLO:**\n- Tribunal: {{ $json.tribunal }}\n- Fecha: {{ $json.fecha }}\n- Caratula: {{ $json.caratula }}\n- Materia: {{ $json.materia }}\n- Magistrados: {{ $json.magistrados }}\n- Sumario: {{ $json.sumario }}\n- Texto (extracto): {{ $json.texto_completo }}\n\nGenera un JSON con exactamente esta estructura (sin markdown, solo JSON puro):\n{\n  \"titulo\": \"Titulo breve y atractivo del fallo (max 80 chars)\",\n  \"blog_post\": \"Articulo completo de 800-1200 palabras en HTML. Incluir: contexto, hechos, decision del tribunal, analisis juridico, importancia practica. Tono profesional pero accesible. Usar <h2>, <p>, <blockquote> para citas del fallo, <strong> para conceptos clave.\",\n  \"instagram_caption\": \"Caption de max 2000 chars. Empezar con emoji relevante y titulo impactante. Explicar el fallo de forma simple y clara. Incluir 3-5 hashtags juridicos al final como #DerechoArgentino #Jurisprudencia #AbogadoEnQuilmes\",\n  \"linkedin_post\": \"Post profesional de max 1300 chars. Analisis juridico breve pero riguroso. Sin emojis excesivos. Mencionar la relevancia practica para abogados y justiciables. Cerrar con reflexion profesional.\",\n  \"imagen_prompt\": \"Prompt en ingles para generar una imagen profesional relacionada con el tema juridico del fallo. Estilo: corporate law, professional, blue tones. Max 100 words.\"\n}\n\nIMPORTANTE: Responde SOLO con el JSON, sin texto adicional.",
+        "options": {
+          "maxTokens": 4096,
+          "temperature": 0.7
+        }
+      },
+      "id": "llm_analisis",
+      "name": "🤖 Analizar con IA",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.2,
+      "position": [880, 400]
+    },
+    {
+      "parameters": {
+        "model": "groq:llama-3.3-70b-versatile",
+        "options": {}
+      },
+      "id": "groq_model",
+      "name": "Groq LLM",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [880, 580],
+      "credentials": {
+        "groqApi": {
+          "id": "m5jPVIXob43KSvlJ",
+          "name": "Groq API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parsear la respuesta del LLM\nconst raw = $input.first().json.text || $input.first().json.response || '';\n\n// Extraer JSON de la respuesta\nlet content;\ntry {\n  // Intentar parsear directamente\n  content = JSON.parse(raw);\n} catch(e) {\n  // Buscar JSON dentro del texto\n  const match = raw.match(/\\{[\\s\\S]*\\}/);\n  if (match) {\n    content = JSON.parse(match[0]);\n  } else {\n    throw new Error('No se pudo parsear la respuesta del LLM');\n  }\n}\n\n// Combinar con datos del fallo\nconst fallo = $('🧹 Filtrar No Publicados').first().json;\n\nreturn [{\n  json: {\n    ...content,\n    fallo_id: fallo.id,\n    fallo_fuente: fallo.fuente,\n    fallo_tribunal: fallo.tribunal,\n    fallo_fecha: fallo.fecha,\n    fallo_caratula: fallo.caratula,\n    fallo_url: fallo.url_original\n  }\n}];"
+      },
+      "id": "parsear",
+      "name": "📋 Parsear Contenido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 400]
+    },
+    {
+      "parameters": {
+        "url": "=https://image.pollinations.ai/prompt/{{ encodeURIComponent($json.imagen_prompt) }}?width=1080&height=1080&nologo=true",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "gen_imagen",
+      "name": "🖼️ Generar Imagen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1320, 400]
+    },
+    {
+      "parameters": {
+        "url": "https://ig-api.abogadoenquilmes.com/photo/upload",
+        "method": "POST",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "name": "caption",
+              "value": "={{ $json.instagram_caption }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "pub_instagram",
+      "name": "📸 Publicar Instagram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1540, 300],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://n8n.abogadoenquilmes.com/webhook/juris-published-add",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $('📋 Parsear Contenido').first().json.fallo_id, titulo: $('📋 Parsear Contenido').first().json.titulo, publishedAt: new Date().toISOString() }) }}",
+        "options": {}
+      },
+      "id": "guardar_publicado",
+      "name": "💾 Registrar Publicado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1760, 400]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "juris-published-get",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wh_get",
+      "name": "WH Get Publicados",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 700]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Leer IDs publicados desde staticData\nconst staticData = $getWorkflowStaticData('global');\nconst publishedIds = staticData.publishedIds || [];\nreturn [{ json: { publishedIds } }];"
+      },
+      "id": "read_static",
+      "name": "Leer StaticData",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 700]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "respond_get",
+      "name": "Respond Get",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [660, 700]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "juris-published-add",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wh_add",
+      "name": "WH Add Publicado",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 900]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Agregar ID publicado a staticData\nconst staticData = $getWorkflowStaticData('global');\nif (!staticData.publishedIds) staticData.publishedIds = [];\nconst body = $input.first().json.body || $input.first().json;\nstaticData.publishedIds.push(String(body.id));\n// Limitar a ultimos 5000\nif (staticData.publishedIds.length > 5000) {\n  staticData.publishedIds = staticData.publishedIds.slice(-5000);\n}\nreturn [{ json: { success: true, total: staticData.publishedIds.length } }];"
+      },
+      "id": "save_static",
+      "name": "Guardar StaticData",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 900]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "respond_add",
+      "name": "Respond Add",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [660, 900]
+    }
+  ],
+  "connections": {
+    "⏰ Cada 6 horas": {
+      "main": [
+        [
+          { "node": "📥 Buscar Fallos Nuevos", "type": "main", "index": 0 },
+          { "node": "📋 Leer Publicados", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "📥 Buscar Fallos Nuevos": {
+      "main": [
+        [{ "node": "🧹 Filtrar No Publicados", "type": "main", "index": 0 }]
+      ]
+    },
+    "📋 Leer Publicados": {
+      "main": [
+        [{ "node": "🧹 Filtrar No Publicados", "type": "main", "index": 0 }]
+      ]
+    },
+    "🧹 Filtrar No Publicados": {
+      "main": [
+        [{ "node": "🤖 Analizar con IA", "type": "main", "index": 0 }]
+      ]
+    },
+    "Groq LLM": {
+      "ai_languageModel": [
+        [{ "node": "🤖 Analizar con IA", "type": "ai_languageModel", "index": 0 }]
+      ]
+    },
+    "🤖 Analizar con IA": {
+      "main": [
+        [{ "node": "📋 Parsear Contenido", "type": "main", "index": 0 }]
+      ]
+    },
+    "📋 Parsear Contenido": {
+      "main": [
+        [{ "node": "🖼️ Generar Imagen", "type": "main", "index": 0 }]
+      ]
+    },
+    "🖼️ Generar Imagen": {
+      "main": [
+        [
+          { "node": "📸 Publicar Instagram", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "📸 Publicar Instagram": {
+      "main": [
+        [{ "node": "💾 Registrar Publicado", "type": "main", "index": 0 }]
+      ]
+    },
+    "WH Get Publicados": {
+      "main": [
+        [{ "node": "Leer StaticData", "type": "main", "index": 0 }]
+      ]
+    },
+    "Leer StaticData": {
+      "main": [
+        [{ "node": "Respond Get", "type": "main", "index": 0 }]
+      ]
+    },
+    "WH Add Publicado": {
+      "main": [
+        [{ "node": "Guardar StaticData", "type": "main", "index": 0 }]
+      ]
+    },
+    "Guardar StaticData": {
+      "main": [
+        [{ "node": "Respond Add", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Argentina/Buenos_Aires"
+  }
+}

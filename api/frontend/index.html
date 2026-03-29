@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JurisArgentina - Buscador de Jurisprudencia Nacional</title>
+<meta name="description" content="Buscador de jurisprudencia argentina con 1.4 millones de resoluciones judiciales. Fuentes: SAIJ, JUBA, CSJN, TSJ CABA.">
+<meta name="theme-color" content="#1a237e">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#9878;</text></svg>">
+<style>
+/* ============================================================
+   JurisArgentina - Production Frontend
+   Single-file, no dependencies, vanilla JS
+   ============================================================ */
+
+/* --- Reset & Variables --- */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root{
+  --navy:#1a237e;--navy-light:#283593;--navy-dark:#0d1754;--navy-50:#e8eaf6;
+  --gold:#c9a84c;--gold-light:#d4ba6a;--gold-dark:#b8943a;--gold-50:#fdf6e3;
+  --bg:#f5f6fa;--bg-card:#ffffff;--bg-sidebar:#ffffff;--bg-header:linear-gradient(135deg,#0d1754 0%,#1a237e 50%,#283593 100%);
+  --text:#1a1a2e;--text-secondary:#5a5a7a;--text-muted:#8a8aaa;
+  --border:#e2e4ea;--border-hover:#c9ccd6;
+  --shadow-sm:0 1px 3px rgba(0,0,0,.06);--shadow-md:0 4px 16px rgba(0,0,0,.08);--shadow-lg:0 8px 32px rgba(0,0,0,.12);
+  --radius:8px;--radius-lg:12px;--radius-xl:16px;
+  --transition:0.2s ease;
+  --max-w:1340px;--sidebar-w:290px;
+  --font:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  --font-mono:'SF Mono','Cascadia Code','Consolas',monospace;
+}
+
+[data-theme="dark"]{
+  --bg:#0f1023;--bg-card:#1a1b2e;--bg-sidebar:#1a1b2e;
+  --bg-header:linear-gradient(135deg,#070a1a 0%,#0d1754 50%,#1a237e 100%);
+  --text:#e4e4f0;--text-secondary:#a0a0c0;--text-muted:#6a6a8a;
+  --border:#2a2b40;--border-hover:#3a3b55;
+  --shadow-sm:0 1px 3px rgba(0,0,0,.2);--shadow-md:0 4px 16px rgba(0,0,0,.3);--shadow-lg:0 8px 32px rgba(0,0,0,.4);
+  --navy-50:#1a1b30;--gold-50:#1e1a10;
+}
+
+html{font-size:16px;scroll-behavior:smooth}
+body{font-family:var(--font);color:var(--text);background:var(--bg);line-height:1.6;min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+a{color:var(--navy);text-decoration:none}
+[data-theme="dark"] a{color:var(--gold-light)}
+a:hover{text-decoration:underline}
+button{cursor:pointer;font-family:inherit}
+input,select,textarea{font-family:inherit;font-size:inherit}
+
+/* --- Scrollbar --- */
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--border-hover)}
+
+/* ===== HEADER ===== */
+.header{background:var(--bg-header);color:#fff;position:sticky;top:0;z-index:100;box-shadow:0 2px 12px rgba(0,0,0,.15)}
+.header-top{max-width:var(--max-w);margin:0 auto;padding:.85rem 1.5rem;display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.logo{display:flex;align-items:center;gap:.7rem;text-decoration:none;color:#fff;flex-shrink:0}
+.logo:hover{text-decoration:none}
+.logo-mark{width:42px;height:42px;background:var(--gold);border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:1.1rem;color:var(--navy-dark);letter-spacing:-.5px;box-shadow:0 2px 8px rgba(201,168,76,.3)}
+.logo h1{font-size:1.35rem;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+.logo small{display:block;font-size:.68rem;opacity:.6;font-weight:400;letter-spacing:.04em;text-transform:uppercase;margin-top:1px}
+.header-actions{display:flex;align-items:center;gap:.5rem}
+.btn-icon{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.15);color:#fff;width:38px;height:38px;border-radius:var(--radius);display:flex;align-items:center;justify-content:center;transition:var(--transition);position:relative}
+.btn-icon:hover{background:rgba(255,255,255,.18)}
+.btn-icon svg{width:18px;height:18px}
+.btn-ghost{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.15);color:#fff;padding:.45rem .9rem;border-radius:var(--radius);font-size:.82rem;font-weight:500;transition:var(--transition);display:flex;align-items:center;gap:.4rem;white-space:nowrap}
+.btn-ghost:hover{background:rgba(255,255,255,.18)}
+.btn-ghost svg{width:15px;height:15px}
+
+/* Stats ribbon */
+.stats-ribbon{background:rgba(0,0,0,.18);border-top:1px solid rgba(255,255,255,.06)}
+.stats-ribbon-inner{max-width:var(--max-w);margin:0 auto;padding:.4rem 1.5rem;display:flex;align-items:center;gap:1.75rem;font-size:.78rem;color:rgba(255,255,255,.55);flex-wrap:wrap}
+.stat-pill{display:flex;align-items:center;gap:.3rem}
+.stat-pill b{color:var(--gold);font-weight:600}
+
+/* ===== SEARCH SECTION ===== */
+.search-section{background:var(--bg-card);border-bottom:1px solid var(--border);padding:1.75rem 1.5rem 1.25rem}
+.search-inner{max-width:780px;margin:0 auto}
+.search-wrap{display:flex;border:2px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;transition:var(--transition);background:var(--bg-card)}
+.search-wrap:focus-within{border-color:var(--navy);box-shadow:0 0 0 3px rgba(26,35,126,.1)}
+[data-theme="dark"] .search-wrap:focus-within{border-color:var(--gold);box-shadow:0 0 0 3px rgba(201,168,76,.15)}
+.search-field{flex:1;border:none;padding:.85rem 1.2rem;font-size:1.05rem;outline:none;background:transparent;min-width:0;color:var(--text)}
+.search-field::placeholder{color:var(--text-muted)}
+.search-submit{background:var(--navy);color:#fff;border:none;padding:.85rem 1.6rem;font-size:.95rem;font-weight:600;transition:var(--transition);display:flex;align-items:center;gap:.45rem;white-space:nowrap}
+[data-theme="dark"] .search-submit{background:var(--gold);color:var(--navy-dark)}
+.search-submit:hover{opacity:.9}
+.search-submit svg{width:18px;height:18px}
+.search-hint{text-align:center;margin-top:.45rem;font-size:.73rem;color:var(--text-muted)}
+.search-hint kbd{background:var(--bg);border:1px solid var(--border);border-radius:3px;padding:1px 5px;font-size:.68rem;font-family:var(--font-mono)}
+.quick-tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.85rem;justify-content:center}
+.qtag{background:var(--bg);border:1px solid var(--border);color:var(--text-secondary);padding:.3rem .75rem;border-radius:20px;font-size:.8rem;transition:var(--transition);cursor:pointer;white-space:nowrap}
+.qtag:hover,.qtag.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+[data-theme="dark"] .qtag:hover,[data-theme="dark"] .qtag.active{background:var(--gold);color:var(--navy-dark);border-color:var(--gold)}
+
+/* ===== STATS PANEL ===== */
+.stats-panel{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.25rem 1.5rem;margin-bottom:1.25rem;display:none}
+.stats-panel.visible{display:block}
+.stats-panel-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem}
+.stats-panel-header h3{font-size:.95rem;font-weight:600;color:var(--text);display:flex;align-items:center;gap:.4rem}
+.stats-panel-header button{background:none;border:none;color:var(--text-muted);font-size:1.2rem;padding:.2rem;line-height:1}
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1rem}
+.stat-card{text-align:center;padding:.75rem;background:var(--bg);border-radius:var(--radius);border:1px solid var(--border)}
+.stat-card .stat-num{font-size:1.5rem;font-weight:700;color:var(--navy);line-height:1.2}
+[data-theme="dark"] .stat-card .stat-num{color:var(--gold)}
+.stat-card .stat-label{font-size:.72rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;margin-top:.15rem}
+.chart-section{margin-top:1rem}
+.chart-section h4{font-size:.8rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:.6rem}
+.bar-chart{display:flex;flex-direction:column;gap:.35rem}
+.bar-row{display:flex;align-items:center;gap:.6rem}
+.bar-label{font-size:.78rem;color:var(--text-secondary);width:80px;text-align:right;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-track{flex:1;height:22px;background:var(--bg);border-radius:4px;overflow:hidden;position:relative}
+.bar-fill{height:100%;border-radius:4px;transition:width .6s ease;display:flex;align-items:center;padding-left:.5rem}
+.bar-fill span{font-size:.68rem;font-weight:600;color:#fff;white-space:nowrap}
+.bar-count{font-size:.75rem;color:var(--text-muted);width:70px;flex-shrink:0}
+.color-saij{background:linear-gradient(90deg,#1565c0,#1976d2)}
+.color-juba{background:linear-gradient(90deg,#2e7d32,#43a047)}
+.color-csjn{background:linear-gradient(90deg,#c62828,#e53935)}
+.color-tsjcaba{background:linear-gradient(90deg,#6a1b9a,#8e24aa)}
+.color-default{background:linear-gradient(90deg,#546e7a,#78909c)}
+
+/* ===== MAIN LAYOUT ===== */
+.main{max-width:var(--max-w);margin:0 auto;padding:1.25rem 1.5rem;display:grid;grid-template-columns:var(--sidebar-w) 1fr;gap:1.25rem;flex:1;width:100%}
+
+/* ===== SIDEBAR ===== */
+.sidebar{position:sticky;top:110px;align-self:start;max-height:calc(100vh - 130px);overflow-y:auto;scrollbar-width:thin}
+.sidebar-panel{background:var(--bg-sidebar);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden}
+.sidebar-head{display:flex;align-items:center;justify-content:space-between;padding:.85rem 1.1rem;border-bottom:1px solid var(--border);background:var(--bg)}
+.sidebar-head h3{font-size:.88rem;font-weight:600;color:var(--text);display:flex;align-items:center;gap:.4rem}
+.sidebar-head h3 svg{width:15px;height:15px;color:var(--text-muted)}
+.btn-clear{background:none;border:none;color:#c62828;font-size:.75rem;font-weight:500;padding:.2rem .4rem;border-radius:4px;transition:var(--transition)}
+.btn-clear:hover{background:rgba(198,40,40,.08)}
+.fgroup{border-bottom:1px solid var(--border)}
+.fgroup:last-child{border-bottom:none}
+.fgroup-title{font-size:.8rem;font-weight:600;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.04em;padding:.85rem 1.1rem .4rem;cursor:pointer;display:flex;align-items:center;justify-content:space-between;user-select:none}
+.fgroup-title .chevron{transition:transform .2s;font-size:.65rem;color:var(--text-muted)}
+.fgroup.collapsed .fgroup-body{display:none}
+.fgroup.collapsed .chevron{transform:rotate(-90deg)}
+.fgroup-body{padding:0 1.1rem .85rem}
+.fcheck{display:flex;align-items:center;gap:.45rem;font-size:.83rem;color:var(--text-secondary);cursor:pointer;padding:.2rem 0;transition:color .15s}
+.fcheck input[type="checkbox"]{accent-color:var(--navy);width:15px;height:15px;flex-shrink:0;cursor:pointer}
+[data-theme="dark"] .fcheck input[type="checkbox"]{accent-color:var(--gold)}
+.fcheck:hover{color:var(--text)}
+.fcheck .cnt{margin-left:auto;font-size:.7rem;color:var(--text-muted);background:var(--bg);padding:1px 6px;border-radius:10px}
+.finput{width:100%;padding:.5rem .7rem;border:1px solid var(--border);border-radius:var(--radius);font-size:.83rem;background:var(--bg-card);color:var(--text);transition:var(--transition)}
+.finput:focus{outline:none;border-color:var(--navy);box-shadow:0 0 0 2px rgba(26,35,126,.08)}
+[data-theme="dark"] .finput:focus{border-color:var(--gold);box-shadow:0 0 0 2px rgba(201,168,76,.1)}
+.fdate-row{display:grid;grid-template-columns:1fr 1fr;gap:.4rem}
+.fdate-row label{font-size:.7rem;color:var(--text-muted);display:block;margin-bottom:.15rem}
+.fdate-row input{width:100%;padding:.4rem .5rem;border:1px solid var(--border);border-radius:var(--radius);font-size:.78rem;background:var(--bg-card);color:var(--text)}
+.fdate-row input:focus{outline:none;border-color:var(--navy)}
+.ac-wrap{position:relative}
+.ac-list{position:absolute;top:100%;left:0;right:0;background:var(--bg-card);border:1px solid var(--border);border-top:none;border-radius:0 0 var(--radius) var(--radius);max-height:180px;overflow-y:auto;z-index:50;box-shadow:var(--shadow-md);display:none}
+.ac-list.open{display:block}
+.ac-item{padding:.45rem .7rem;font-size:.82rem;cursor:pointer;transition:var(--transition);color:var(--text-secondary)}
+.ac-item:hover,.ac-item.hl{background:var(--navy-50);color:var(--navy)}
+[data-theme="dark"] .ac-item:hover,[data-theme="dark"] .ac-item.hl{background:var(--gold-50);color:var(--gold)}
+
+/* Mobile filter btn */
+.btn-mobile-filters{display:none;background:var(--bg-card);border:1px solid var(--border);padding:.55rem 1rem;border-radius:var(--radius);font-size:.85rem;font-weight:500;color:var(--text-secondary);align-items:center;gap:.5rem;width:100%}
+.btn-mobile-filters svg{width:16px;height:16px}
+.filter-backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200}
+
+/* ===== RESULTS ===== */
+.results{min-width:0}
+.active-tags{display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:.85rem}
+.atag{display:inline-flex;align-items:center;gap:.3rem;background:var(--navy);color:#fff;padding:.25rem .65rem;border-radius:20px;font-size:.76rem;white-space:nowrap}
+[data-theme="dark"] .atag{background:var(--gold);color:var(--navy-dark)}
+.atag button{background:none;border:none;color:rgba(255,255,255,.65);font-size:.95rem;line-height:1;padding:0;cursor:pointer}
+.atag button:hover{color:#fff}
+[data-theme="dark"] .atag button{color:rgba(13,23,84,.5)}
+[data-theme="dark"] .atag button:hover{color:var(--navy-dark)}
+.results-bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:.85rem;flex-wrap:wrap;gap:.65rem;display:none}
+.results-bar.visible{display:flex}
+.rcount{font-size:.88rem;color:var(--text-secondary)}
+.rcount b{color:var(--text)}
+.rcount .time{color:var(--text-muted);font-size:.78rem}
+.rbar-right{display:flex;align-items:center;gap:.5rem}
+.sort-sel{padding:.4rem .65rem;border:1px solid var(--border);border-radius:var(--radius);font-size:.82rem;color:var(--text-secondary);background:var(--bg-card)}
+.sort-sel:focus{outline:none;border-color:var(--navy)}
+
+/* Result card */
+.rcard{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.15rem 1.35rem;margin-bottom:.75rem;transition:var(--transition);cursor:pointer;position:relative}
+.rcard:hover{border-color:var(--navy);box-shadow:var(--shadow-sm);transform:translateY(-1px)}
+[data-theme="dark"] .rcard:hover{border-color:var(--gold)}
+.rcard-top{display:flex;align-items:flex-start;justify-content:space-between;gap:.6rem;margin-bottom:.35rem;flex-wrap:wrap}
+.rcard-tribunal{font-size:.82rem;font-weight:600;color:var(--navy)}
+[data-theme="dark"] .rcard-tribunal{color:var(--gold)}
+.rcard-meta{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.badge{display:inline-block;padding:.12rem .5rem;border-radius:4px;font-size:.68rem;font-weight:600;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+.badge-jurisdiccion{background:#e8eaf6;color:#283593}
+.badge-materia{background:#fff8e1;color:#f57f17}
+.badge-fuente{background:#e0f2f1;color:#00695c}
+[data-theme="dark"] .badge-jurisdiccion{background:#1a1b40;color:#7986cb}
+[data-theme="dark"] .badge-materia{background:#2a2210;color:#ffb74d}
+[data-theme="dark"] .badge-fuente{background:#0a2520;color:#4db6ac}
+.badge-civil{background:#e3f2fd;color:#1565c0}
+.badge-penal{background:#fce4ec;color:#c62828}
+.badge-laboral{background:#f3e5f5;color:#6a1b9a}
+.badge-familia{background:#e8f5e9;color:#2e7d32}
+.badge-admin{background:#fff3e0;color:#e65100}
+[data-theme="dark"] .badge-civil{background:#0d1b30;color:#64b5f6}
+[data-theme="dark"] .badge-penal{background:#2a0a0a;color:#ef9a9a}
+[data-theme="dark"] .badge-laboral{background:#1a0a2a;color:#ce93d8}
+[data-theme="dark"] .badge-familia{background:#0a1a0a;color:#81c784}
+[data-theme="dark"] .badge-admin{background:#2a1a0a;color:#ffb74d}
+.rcard-date{font-size:.76rem;color:var(--text-muted);white-space:nowrap}
+.rcard-title{font-size:1rem;font-weight:600;color:var(--text);margin-bottom:.25rem;line-height:1.4}
+.rcard-partes{font-size:.82rem;color:var(--text-secondary);margin-bottom:.4rem}
+.rcard-partes strong{font-weight:500}
+.rcard-sumario{font-size:.86rem;color:var(--text-secondary);line-height:1.65;margin-bottom:.65rem;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.rcard-sumario mark{background:rgba(201,168,76,.25);color:var(--text);padding:0 2px;border-radius:2px}
+.rcard-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.4rem}
+.voces-row{display:flex;flex-wrap:wrap;gap:.25rem}
+.voz{background:var(--bg);color:var(--text-muted);padding:.12rem .45rem;border-radius:12px;font-size:.7rem;border:1px solid var(--border)}
+.rcard-more{font-size:.8rem;color:var(--navy);font-weight:500;display:flex;align-items:center;gap:.25rem;flex-shrink:0}
+[data-theme="dark"] .rcard-more{color:var(--gold)}
+.rcard-more svg{width:14px;height:14px}
+
+/* Loading */
+.loading{display:none;text-align:center;padding:3rem 1rem}
+.loading.on{display:block}
+.spinner{width:34px;height:34px;border:3px solid var(--border);border-top-color:var(--navy);border-radius:50%;animation:spin .7s linear infinite;margin:0 auto .85rem}
+[data-theme="dark"] .spinner{border-top-color:var(--gold)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-text{font-size:.88rem;color:var(--text-muted)}
+
+/* Empty / No results */
+.empty{text-align:center;padding:3rem 1rem}
+.empty-icon{font-size:3rem;margin-bottom:.85rem;opacity:.25}
+.empty h3{font-size:1.05rem;color:var(--text);margin-bottom:.4rem}
+.empty p{font-size:.88rem;color:var(--text-muted);max-width:400px;margin:0 auto}
+.empty-chips{margin-top:1.1rem;display:flex;flex-wrap:wrap;gap:.35rem;justify-content:center}
+
+/* Pagination */
+.paging{display:flex;justify-content:center;align-items:center;gap:.25rem;margin-top:1.25rem;padding-bottom:.5rem}
+.pg{min-width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);background:var(--bg-card);border-radius:var(--radius);font-size:.84rem;color:var(--text-secondary);transition:var(--transition)}
+.pg:hover:not(:disabled):not(.cur){background:var(--bg);border-color:var(--border-hover)}
+.pg.cur{background:var(--navy);color:#fff;border-color:var(--navy)}
+[data-theme="dark"] .pg.cur{background:var(--gold);color:var(--navy-dark);border-color:var(--gold)}
+.pg:disabled{opacity:.35;cursor:default}
+.pg-dots{padding:0 .2rem;color:var(--text-muted);font-size:.84rem}
+
+/* ===== DETAIL MODAL ===== */
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:300;justify-content:center;align-items:flex-start;padding:1.5rem 1rem;overflow-y:auto}
+.modal-bg.open{display:flex}
+.modal{background:var(--bg-card);border-radius:var(--radius-xl);max-width:880px;width:100%;margin:0 auto;box-shadow:var(--shadow-lg);animation:modalUp .25s ease}
+@keyframes modalUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.modal-head{display:flex;align-items:flex-start;justify-content:space-between;padding:1.35rem 1.75rem;border-bottom:1px solid var(--border);gap:.75rem}
+.modal-head h2{font-size:1.1rem;color:var(--text);line-height:1.4;flex:1;font-weight:600}
+.modal-x{background:none;border:none;width:34px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius);color:var(--text-muted);font-size:1.3rem;transition:var(--transition);flex-shrink:0}
+.modal-x:hover{background:var(--bg);color:var(--text)}
+.modal-content{padding:1.35rem 1.75rem;max-height:calc(100vh - 180px);overflow-y:auto}
+.detail-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:.65rem 1.25rem;margin-bottom:1.35rem;padding-bottom:1.15rem;border-bottom:1px solid var(--border)}
+.dfld label{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);font-weight:600;margin-bottom:.1rem}
+.dfld span{font-size:.88rem;color:var(--text)}
+.dsection{margin-bottom:1.35rem}
+.dsection h4{font-size:.82rem;text-transform:uppercase;letter-spacing:.04em;color:var(--navy);font-weight:600;margin-bottom:.45rem;padding-bottom:.3rem;border-bottom:2px solid var(--gold)}
+[data-theme="dark"] .dsection h4{color:var(--gold)}
+.dsection p{font-size:.9rem;line-height:1.75;color:var(--text-secondary);white-space:pre-wrap}
+.dvoces{display:flex;flex-wrap:wrap;gap:.3rem}
+.dvoces .voz{font-size:.76rem;padding:.18rem .55rem}
+.modal-foot{display:flex;align-items:center;justify-content:space-between;padding:.85rem 1.75rem;border-top:1px solid var(--border);gap:.65rem;flex-wrap:wrap}
+.btn-copy{background:var(--bg);border:1px solid var(--border);color:var(--text-secondary);padding:.45rem .9rem;border-radius:var(--radius);font-size:.82rem;display:flex;align-items:center;gap:.35rem;transition:var(--transition)}
+.btn-copy:hover{background:var(--border);color:var(--text)}
+.btn-copy.ok{background:#2e7d32;color:#fff;border-color:#2e7d32}
+.btn-copy svg{width:15px;height:15px}
+.btn-source{background:var(--navy);color:#fff;border:none;padding:.45rem 1.1rem;border-radius:var(--radius);font-size:.82rem;display:inline-flex;align-items:center;gap:.35rem;transition:var(--transition);text-decoration:none}
+[data-theme="dark"] .btn-source{background:var(--gold);color:var(--navy-dark)}
+.btn-source:hover{opacity:.9;text-decoration:none}
+.btn-source svg{width:14px;height:14px}
+
+/* ===== FOOTER ===== */
+.footer{background:var(--bg-card);border-top:1px solid var(--border);padding:1.5rem;margin-top:auto}
+.footer-inner{max-width:var(--max-w);margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;font-size:.78rem;color:var(--text-muted)}
+.footer a{color:var(--text-muted)}
+.footer a:hover{color:var(--gold)}
+
+/* ===== RESPONSIVE ===== */
+@media(max-width:960px){
+  .main{grid-template-columns:1fr}
+  .sidebar{position:static;max-height:none;display:none}
+  .sidebar.mob-open{display:block;position:fixed;top:0;left:0;bottom:0;width:310px;max-width:85vw;z-index:250;background:var(--bg-card);overflow-y:auto;box-shadow:var(--shadow-lg);animation:slideR .2s ease;border-radius:0}
+  @keyframes slideR{from{transform:translateX(-100%)}to{transform:none}}
+  .filter-backdrop.on{display:block}
+  .btn-mobile-filters{display:flex}
+  .header-top{padding:.7rem 1rem}
+  .logo h1{font-size:1.15rem}
+  .stats-ribbon-inner{gap:1rem;padding:.35rem 1rem;font-size:.72rem}
+  .search-section{padding:1.25rem 1rem 1rem}
+  .modal-head,.modal-content,.modal-foot{padding-left:1.15rem;padding-right:1.15rem}
+  .detail-grid{grid-template-columns:1fr 1fr}
+}
+@media(max-width:480px){
+  .search-submit span{display:none}
+  .search-submit{padding:.85rem 1rem}
+  .logo small{display:none}
+  .rcard{padding:.9rem 1rem}
+  .btn-ghost span{display:none}
+  .header-actions .btn-ghost{padding:.45rem .55rem}
+}
+
+/* Print */
+@media print{
+  .header,.search-section,.sidebar,.paging,.footer,.btn-mobile-filters,.filter-backdrop,.modal-bg{display:none!important}
+  .main{display:block!important;padding:0!important}
+  .rcard{break-inside:avoid;border:1px solid #ccc!important;box-shadow:none!important}
+}
+</style>
+</head>
+<body>
+
+<!-- ===== HEADER ===== -->
+<header class="header">
+  <div class="header-top">
+    <a href="/" class="logo" onclick="resetApp();return false">
+      <div class="logo-mark">JA</div>
+      <div>
+        <h1>JurisArgentina</h1>
+        <small>Base de Jurisprudencia Nacional</small>
+      </div>
+    </a>
+    <div class="header-actions">
+      <button class="btn-icon" id="btn-stats-toggle" title="Estadisticas" aria-label="Estadisticas">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="7" width="4" height="14"/><rect x="17" y="2" width="4" height="19"/></svg>
+      </button>
+      <button class="btn-icon" id="btn-theme" title="Cambiar tema" aria-label="Cambiar tema">
+        <svg id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        <svg id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="display:none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+      <button class="btn-ghost" id="btn-export" title="Exportar resultados a CSV">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Exportar CSV</span>
+      </button>
+    </div>
+  </div>
+  <div class="stats-ribbon">
+    <div class="stats-ribbon-inner">
+      <div class="stat-pill"><b id="st-total">--</b>&nbsp;resoluciones</div>
+      <div class="stat-pill"><b id="st-fuentes">--</b>&nbsp;fuentes</div>
+      <div class="stat-pill">Periodo:&nbsp;<b id="st-rango">--</b></div>
+    </div>
+  </div>
+</header>
+
+<!-- ===== SEARCH ===== -->
+<section class="search-section">
+  <div class="search-inner">
+    <div class="search-wrap">
+      <input type="text" id="q" class="search-field" placeholder="Buscar jurisprudencia..." autocomplete="off" aria-label="Buscar jurisprudencia">
+      <button class="search-submit" id="btn-search" aria-label="Buscar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+        <span>Buscar</span>
+      </button>
+    </div>
+    <div class="search-hint">Presione <kbd>/</kbd> para enfocar &middot; Busca entre 1.4M de resoluciones judiciales</div>
+    <div class="quick-tags" id="quick-tags">
+      <button class="qtag" data-q="despido">Despido</button>
+      <button class="qtag" data-q="danos y perjuicios">Danos y perjuicios</button>
+      <button class="qtag" data-q="contrato">Contrato</button>
+      <button class="qtag" data-q="alimentos">Alimentos</button>
+      <button class="qtag" data-q="accidente de transito">Accidente de transito</button>
+      <button class="qtag" data-q="habeas corpus">Habeas corpus</button>
+      <button class="qtag" data-q="amparo">Amparo</button>
+      <button class="qtag" data-q="recurso de casacion">Casacion</button>
+    </div>
+  </div>
+</section>
+
+<!-- ===== MAIN ===== -->
+<main class="main">
+
+  <!-- Mobile filter button -->
+  <button class="btn-mobile-filters" id="btn-mob-filters">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+    Filtros <span id="fcount-badge"></span>
+  </button>
+  <div class="filter-backdrop" id="filter-backdrop"></div>
+
+  <!-- ===== SIDEBAR ===== -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-panel">
+      <div class="sidebar-head">
+        <h3>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+          Filtros
+        </h3>
+        <button class="btn-clear" id="btn-clear-all">Limpiar</button>
+      </div>
+
+      <!-- Jurisdiccion -->
+      <div class="fgroup" data-g="jurisdiccion">
+        <div class="fgroup-title" onclick="toggleGroup(this)">Jurisdiccion <span class="chevron">&#9660;</span></div>
+        <div class="fgroup-body" id="fg-jurisdiccion"></div>
+      </div>
+
+      <!-- Fuente -->
+      <div class="fgroup" data-g="fuente">
+        <div class="fgroup-title" onclick="toggleGroup(this)">Fuente <span class="chevron">&#9660;</span></div>
+        <div class="fgroup-body" id="fg-fuente"></div>
+      </div>
+
+      <!-- Materia -->
+      <div class="fgroup" data-g="materia">
+        <div class="fgroup-title" onclick="toggleGroup(this)">Materia <span class="chevron">&#9660;</span></div>
+        <div class="fgroup-body" id="fg-materia"></div>
+      </div>
+
+      <!-- Fecha -->
+      <div class="fgroup" data-g="fecha">
+        <div class="fgroup-title" onclick="toggleGroup(this)">Periodo <span class="chevron">&#9660;</span></div>
+        <div class="fgroup-body">
+          <div class="fdate-row">
+            <div><label>Desde</label><input type="number" id="f-year-from" class="finput" min="1800" max="2030" placeholder="Ej: 2020" style="font-variant-numeric:tabular-nums"></div>
+            <div><label>Hasta</label><input type="number" id="f-year-to" class="finput" min="1800" max="2030" placeholder="Ej: 2026" style="font-variant-numeric:tabular-nums"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tribunal -->
+      <div class="fgroup" data-g="tribunal">
+        <div class="fgroup-title" onclick="toggleGroup(this)">Tribunal <span class="chevron">&#9660;</span></div>
+        <div class="fgroup-body">
+          <div class="ac-wrap">
+            <input type="text" class="finput" id="f-tribunal" placeholder="Ej: Camara Civil..." autocomplete="off">
+          </div>
+        </div>
+      </div>
+
+      <!-- Voces -->
+      <div class="fgroup" data-g="voces">
+        <div class="fgroup-title" onclick="toggleGroup(this)">Voces / Descriptores <span class="chevron">&#9660;</span></div>
+        <div class="fgroup-body">
+          <div class="ac-wrap">
+            <input type="text" class="finput" id="f-voces" placeholder="Ej: Responsabilidad..." autocomplete="off">
+            <div class="ac-list" id="ac-voces"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===== RESULTS COLUMN ===== -->
+  <section class="results">
+
+    <!-- Stats panel (toggled) -->
+    <div class="stats-panel" id="stats-panel">
+      <div class="stats-panel-header">
+        <h3>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="7" width="4" height="14"/><rect x="17" y="2" width="4" height="19"/></svg>
+          Estadisticas de la base
+        </h3>
+        <button onclick="document.getElementById('stats-panel').classList.remove('visible')" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="stats-grid" id="stats-grid"></div>
+      <div class="chart-section" id="chart-fuentes">
+        <h4>Distribucion por Fuente</h4>
+        <div class="bar-chart" id="bars-fuentes"></div>
+      </div>
+    </div>
+
+    <!-- Active filter tags -->
+    <div class="active-tags" id="active-tags"></div>
+
+    <!-- Results bar -->
+    <div class="results-bar" id="results-bar">
+      <div class="rcount" id="rcount"></div>
+      <div class="rbar-right">
+        <select class="sort-sel" id="sort-sel">
+          <option value="relevance">Relevancia</option>
+          <option value="fecha_desc">Mas reciente</option>
+          <option value="fecha_asc">Mas antiguo</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Loading -->
+    <div class="loading" id="loading">
+      <div class="spinner"></div>
+      <div class="loading-text">Buscando en 1.4 millones de resoluciones...</div>
+    </div>
+
+    <!-- Results list -->
+    <div id="rlist"></div>
+
+    <!-- Empty state -->
+    <div class="empty" id="state-empty">
+      <div class="empty-icon">&#9878;</div>
+      <h3>Busque en la base de jurisprudencia</h3>
+      <p>Ingrese un termino de busqueda o utilice los filtros para encontrar resoluciones judiciales de toda la Argentina.</p>
+    </div>
+
+    <!-- No results -->
+    <div class="empty" id="state-noresults" style="display:none">
+      <div class="empty-icon">&#128269;</div>
+      <h3>No se encontraron resultados</h3>
+      <p>Intente con otros terminos de busqueda o modifique los filtros aplicados.</p>
+      <div class="empty-chips">
+        <button class="qtag" data-q="despido">Despido</button>
+        <button class="qtag" data-q="danos y perjuicios">Danos y perjuicios</button>
+        <button class="qtag" data-q="contrato">Contrato</button>
+      </div>
+    </div>
+
+    <!-- Pagination -->
+    <div class="paging" id="paging"></div>
+  </section>
+</main>
+
+<!-- ===== DETAIL MODAL ===== -->
+<div class="modal-bg" id="modal-bg">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="m-title"></h2>
+      <button class="modal-x" onclick="closeDetail()" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal-content" id="m-body"></div>
+    <div class="modal-foot" id="m-foot">
+      <button class="btn-copy" id="btn-cite" onclick="copyCite()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        Copiar cita
+      </button>
+      <a class="btn-source" id="btn-src" href="#" target="_blank" rel="noopener" style="display:none">
+        Ver fuente original
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- ===== FOOTER ===== -->
+<footer class="footer">
+  <div class="footer-inner">
+    <div>JurisArgentina &middot; Datos de fuentes publicas: SAIJ, JUBA, CSJN, TSJ CABA <span id="foot-count"></span></div>
+    <div><a href="#" onclick="showAbout();return false">Acerca de</a></div>
+  </div>
+</footer>
+
+<script>
+/* ==============================================================
+   JurisArgentina Frontend — Production JS
+   Vanilla JS, no dependencies
+   ============================================================== */
+
+// --- Config ---
+const API = window.location.origin;
+const PER_PAGE = 20;
+const DEBOUNCE = 300;
+
+// --- State ---
+const S = {
+  q: '', page: 1, sort: 'relevance',
+  jurisdiccion: '', materia: '', fuente: '', tribunal: '',
+  voces: '', fecha_desde: '', fecha_hasta: '',
+  results: [], total: 0, pages: 0, time: 0,
+  detail: null, statsData: null, filtersCache: null
+};
+
+// --- DOM refs ---
+const $ = id => document.getElementById(id);
+const qInput = $('q');
+const rList = $('rlist');
+const rBar = $('results-bar');
+const rCount = $('rcount');
+const loadingEl = $('loading');
+const emptyEl = $('state-empty');
+const noresEl = $('state-noresults');
+const pagingEl = $('paging');
+const activeTags = $('active-tags');
+const sortSel = $('sort-sel');
+const sidebar = $('sidebar');
+const backdrop = $('filter-backdrop');
+const modalBg = $('modal-bg');
+const statsPanel = $('stats-panel');
+
+// --- Init ---
+document.addEventListener('DOMContentLoaded', () => {
+  loadTheme();
+  readURL();
+  qInput.value = S.q;
+  sortSel.value = S.sort;
+  loadStats();
+  loadFilters();
+  if (S.q || hasFilters()) doSearch();
+  bind();
+});
+
+// --- Event binding ---
+function bind() {
+  let dt;
+  qInput.addEventListener('input', () => {
+    clearTimeout(dt);
+    dt = setTimeout(() => { S.q = qInput.value.trim(); S.page = 1; doSearch(); }, DEBOUNCE);
+  });
+  qInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { clearTimeout(dt); S.q = qInput.value.trim(); S.page = 1; doSearch(); }
+  });
+  $('btn-search').addEventListener('click', () => { S.q = qInput.value.trim(); S.page = 1; doSearch(); });
+
+  // Keyboard shortcut
+  document.addEventListener('keydown', e => {
+    if (e.key === '/' && !inputFocused()) { e.preventDefault(); qInput.focus(); }
+    if (e.key === 'Escape') { closeDetail(); closeMobFilters(); }
+  });
+
+  // Quick tags
+  document.querySelectorAll('.qtag[data-q]').forEach(t => {
+    t.addEventListener('click', () => {
+      qInput.value = t.dataset.q; S.q = t.dataset.q; S.page = 1;
+      document.querySelectorAll('.qtag').forEach(c => c.classList.remove('active'));
+      t.classList.add('active');
+      doSearch();
+    });
+  });
+
+  // Sort
+  sortSel.addEventListener('change', () => { S.sort = sortSel.value; S.page = 1; doSearch(); });
+
+  // Date filters
+  $('f-year-from').addEventListener('change', e => { S.fecha_desde = e.target.value ? e.target.value + '-01-01' : ''; S.page = 1; doSearch(); });
+  $('f-year-to').addEventListener('change', e => { S.fecha_hasta = e.target.value ? e.target.value + '-12-31' : ''; S.page = 1; doSearch(); });
+
+  // Tribunal
+  let tribTimer;
+  $('f-tribunal').addEventListener('input', () => {
+    clearTimeout(tribTimer);
+    tribTimer = setTimeout(() => { S.tribunal = $('f-tribunal').value.trim(); S.page = 1; doSearch(); }, 500);
+  });
+  $('f-tribunal').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { clearTimeout(tribTimer); S.tribunal = $('f-tribunal').value.trim(); S.page = 1; doSearch(); }
+  });
+
+  // Voces autocomplete
+  setupVocesAC();
+
+  // Clear all
+  $('btn-clear-all').addEventListener('click', clearAll);
+
+  // Mobile filters
+  $('btn-mob-filters').addEventListener('click', openMobFilters);
+  backdrop.addEventListener('click', closeMobFilters);
+
+  // Modal
+  modalBg.addEventListener('click', e => { if (e.target === modalBg) closeDetail(); });
+
+  // Theme
+  $('btn-theme').addEventListener('click', toggleTheme);
+
+  // Stats toggle
+  $('btn-stats-toggle').addEventListener('click', () => {
+    statsPanel.classList.toggle('visible');
+    if (statsPanel.classList.contains('visible') && !S.statsData) loadStats();
+  });
+
+  // Export
+  $('btn-export').addEventListener('click', exportCSV);
+}
+
+// --- API: Search ---
+async function doSearch() {
+  if (!S.q && !hasFilters()) { showEmpty(); writeURL(); return; }
+  showLoading();
+  writeURL();
+  renderActiveTags();
+
+  const p = new URLSearchParams();
+  if (S.q) p.set('q', S.q);
+  if (S.jurisdiccion) p.set('jurisdiccion', S.jurisdiccion);
+  if (S.materia) p.set('materia', S.materia);
+  if (S.fuente) p.set('fuente', S.fuente);
+  if (S.tribunal) p.set('tribunal', S.tribunal);
+  if (S.voces) p.set('voces', S.voces);
+  if (S.fecha_desde) p.set('fecha_desde', S.fecha_desde);
+  if (S.fecha_hasta) p.set('fecha_hasta', S.fecha_hasta);
+  p.set('page', S.page);
+  p.set('per_page', PER_PAGE);
+  p.set('sort', S.sort);
+
+  const t0 = performance.now();
+  try {
+    const r = await fetch(API + '/api/search?' + p);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    S.time = ((performance.now() - t0) / 1000).toFixed(2);
+    S.results = d.results || [];
+    S.total = d.total || 0;
+    S.pages = d.pages || 0;
+    if (S.results.length === 0) showNoResults(); else renderResults();
+  } catch (err) {
+    console.error('Search error:', err);
+    S.time = ((performance.now() - t0) / 1000).toFixed(2);
+    S.results = []; S.total = 0; S.pages = 0;
+    showNoResults();
+  }
+}
+
+// --- API: Stats ---
+async function loadStats() {
+  try {
+    const r = await fetch(API + '/api/stats');
+    if (!r.ok) throw new Error();
+    const d = await r.json();
+    S.statsData = d;
+
+    // Header ribbon
+    $('st-total').textContent = fmtNum(d.total || 0);
+    $('st-fuentes').textContent = (d.by_fuente || []).length;
+    const dr = d.date_range || {};
+    if (dr.min && dr.max) {
+      $('st-rango').textContent = dr.min.substring(0, 4) + ' - ' + dr.max.substring(0, 4);
+    }
+    $('foot-count').textContent = ' | ' + fmtNum(d.total || 0) + ' resoluciones indexadas.';
+
+    // Stats panel
+    const grid = $('stats-grid');
+    const cards = [
+      { n: fmtNum(d.total || 0), l: 'Total Resoluciones' },
+      { n: (d.by_fuente || []).length, l: 'Fuentes' },
+      { n: (d.by_jurisdiccion || []).length, l: 'Jurisdicciones' },
+      { n: (d.by_materia || []).length, l: 'Materias' }
+    ];
+    grid.innerHTML = cards.map(c => `<div class="stat-card"><div class="stat-num">${c.n}</div><div class="stat-label">${c.l}</div></div>`).join('');
+
+    // Bar chart for fuentes
+    const fuentes = d.by_fuente || [];
+    const maxCount = fuentes.length ? fuentes[0].count : 1;
+    const colors = { 'SAIJ': 'color-saij', 'JUBA': 'color-juba', 'CSJN': 'color-csjn', 'TSJ CABA': 'color-tsjcaba' };
+    $('bars-fuentes').innerHTML = fuentes.map(f => {
+      const pct = Math.max(2, (f.count / maxCount) * 100);
+      const cl = colors[f.fuente] || 'color-default';
+      return `<div class="bar-row">
+        <span class="bar-label" title="${esc(f.fuente)}">${esc(f.fuente)}</span>
+        <div class="bar-track"><div class="bar-fill ${cl}" style="width:${pct}%"><span>${fmtNum(f.count)}</span></div></div>
+      </div>`;
+    }).join('');
+  } catch {
+    $('st-total').textContent = '--';
+  }
+}
+
+// --- API: Filters ---
+async function loadFilters() {
+  try {
+    const r = await fetch(API + '/api/filters');
+    if (!r.ok) throw new Error();
+    const d = await r.json();
+    S.filtersCache = d;
+    renderChecks('fg-jurisdiccion', d.jurisdicciones || [], 'jurisdiccion');
+    renderChecks('fg-fuente', d.fuentes || [], 'fuente');
+    renderChecks('fg-materia', (d.materias || []).slice(0, 30), 'materia');
+    restoreChecks();
+  } catch {
+    // Defaults
+    renderChecks('fg-jurisdiccion', ['Nacional','Federal','CABA','Buenos Aires','Provincial'], 'jurisdiccion');
+    renderChecks('fg-fuente', ['SAIJ','JUBA','CSJN','TSJ CABA'], 'fuente');
+    renderChecks('fg-materia', ['Civil y Comercial','Penal','Laboral','Contencioso Administrativo','Familia'], 'materia');
+    restoreChecks();
+  }
+}
+
+// --- Render: Filter checkboxes ---
+function renderChecks(containerId, items, key) {
+  const el = $(containerId);
+  el.innerHTML = items.map(name => {
+    const n = typeof name === 'object' ? name.name || name : name;
+    return `<label class="fcheck"><input type="checkbox" value="${esc(n)}" data-fk="${key}" onchange="onCheck(this)">${esc(n)}</label>`;
+  }).join('');
+}
+
+function restoreChecks() {
+  // For single-value filters, check the matching checkbox
+  ['jurisdiccion', 'fuente', 'materia'].forEach(k => {
+    if (S[k]) {
+      document.querySelectorAll(`input[data-fk="${k}"]`).forEach(cb => {
+        if (cb.value === S[k]) cb.checked = true;
+      });
+    }
+  });
+  // Restore date inputs
+  if (S.fecha_desde) $('f-year-from').value = S.fecha_desde.substring(0, 4);
+  if (S.fecha_hasta) $('f-year-to').value = S.fecha_hasta.substring(0, 4);
+  if (S.tribunal) $('f-tribunal').value = S.tribunal;
+  if (S.voces) $('f-voces').value = S.voces;
+}
+
+function onCheck(cb) {
+  const key = cb.dataset.fk;
+  // API expects single values, so uncheck others in same group
+  document.querySelectorAll(`input[data-fk="${key}"]`).forEach(c => { if (c !== cb) c.checked = false; });
+  S[key] = cb.checked ? cb.value : '';
+  S.page = 1;
+  doSearch();
+}
+
+// --- Render: Results ---
+function renderResults() {
+  hideAll();
+  rBar.classList.add('visible');
+  rCount.innerHTML = `<b>${fmtNum(S.total)}</b> resultados <span class="time">(${S.time}s)</span>`;
+
+  rList.innerHTML = S.results.map(r => {
+    const mc = materiaClass(r.materia);
+    const voces = (r.voces || []).slice(0, 4);
+    // The API returns ts_headline with <mark> tags when FTS is active, so use it directly
+    const sumario = r.sumario || '';
+
+    return `<article class="rcard" onclick="openDetail(${r.id})">
+      <div class="rcard-top">
+        <div>
+          <div class="rcard-tribunal">${esc(r.tribunal || 'Tribunal no especificado')}</div>
+        </div>
+        <div class="rcard-meta">
+          ${r.jurisdiccion ? `<span class="badge badge-jurisdiccion">${esc(r.jurisdiccion)}</span>` : ''}
+          ${r.materia ? `<span class="badge badge-materia ${mc}">${esc(r.materia)}</span>` : ''}
+          ${r.fuente ? `<span class="badge badge-fuente">${esc(r.fuente)}</span>` : ''}
+          <span class="rcard-date">${fmtDate(r.fecha)}</span>
+        </div>
+      </div>
+      <div class="rcard-title">${esc(r.caratula || 'Sin caratula')}</div>
+      ${r.actor || r.demandado ? `<div class="rcard-partes"><strong>${esc(r.actor || '')}</strong>${r.actor && r.demandado ? ' c/ ' : ''}${r.demandado ? `<strong>${esc(r.demandado)}</strong>` : ''}</div>` : ''}
+      ${sumario ? `<div class="rcard-sumario">${sumario}</div>` : ''}
+      <div class="rcard-foot">
+        <div class="voces-row">${voces.map(v => `<span class="voz">${esc(v)}</span>`).join('')}</div>
+        <span class="rcard-more">Ver detalle <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+      </div>
+    </article>`;
+  }).join('');
+
+  renderPaging();
+}
+
+// --- Render: Pagination ---
+function renderPaging() {
+  if (S.pages <= 1) { pagingEl.innerHTML = ''; return; }
+  const c = S.page;
+  const tp = S.pages;
+  let pp = [1];
+  let s = Math.max(2, c - 2), e = Math.min(tp - 1, c + 2);
+  if (s > 2) pp.push('...');
+  for (let i = s; i <= e; i++) pp.push(i);
+  if (e < tp - 1) pp.push('...');
+  if (tp > 1) pp.push(tp);
+
+  let h = `<button class="pg" onclick="goPage(${c-1})" ${c===1?'disabled':''} aria-label="Anterior">&#8249;</button>`;
+  pp.forEach(p => {
+    if (p === '...') h += `<span class="pg-dots">...</span>`;
+    else h += `<button class="pg ${p===c?'cur':''}" onclick="goPage(${p})">${p}</button>`;
+  });
+  h += `<button class="pg" onclick="goPage(${c+1})" ${c===tp?'disabled':''} aria-label="Siguiente">&#8250;</button>`;
+  pagingEl.innerHTML = h;
+}
+
+function goPage(p) {
+  if (p < 1 || p > S.pages) return;
+  S.page = p;
+  doSearch();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// --- Render: Active tags ---
+function renderActiveTags() {
+  const tags = [];
+  if (S.jurisdiccion) tags.push({ l: S.jurisdiccion, k: 'jurisdiccion' });
+  if (S.fuente) tags.push({ l: S.fuente, k: 'fuente' });
+  if (S.materia) tags.push({ l: S.materia, k: 'materia' });
+  if (S.tribunal) tags.push({ l: 'Tribunal: ' + S.tribunal, k: 'tribunal' });
+  if (S.voces) tags.push({ l: 'Voz: ' + S.voces, k: 'voces' });
+  if (S.fecha_desde) tags.push({ l: 'Desde: ' + S.fecha_desde.substring(0, 4), k: 'fecha_desde' });
+  if (S.fecha_hasta) tags.push({ l: 'Hasta: ' + S.fecha_hasta.substring(0, 4), k: 'fecha_hasta' });
+
+  activeTags.innerHTML = tags.map(t =>
+    `<span class="atag">${esc(t.l)} <button onclick="rmFilter('${t.k}')">&times;</button></span>`
+  ).join('');
+
+  $('fcount-badge').textContent = tags.length ? `(${tags.length})` : '';
+}
+
+function rmFilter(k) {
+  if (k === 'jurisdiccion' || k === 'fuente' || k === 'materia') {
+    S[k] = '';
+    document.querySelectorAll(`input[data-fk="${k}"]`).forEach(cb => cb.checked = false);
+  } else if (k === 'fecha_desde') { S.fecha_desde = ''; $('f-year-from').value = ''; }
+  else if (k === 'fecha_hasta') { S.fecha_hasta = ''; $('f-year-to').value = ''; }
+  else if (k === 'tribunal') { S.tribunal = ''; $('f-tribunal').value = ''; }
+  else if (k === 'voces') { S.voces = ''; $('f-voces').value = ''; }
+  S.page = 1;
+  doSearch();
+}
+
+function clearAll() {
+  S.jurisdiccion = ''; S.materia = ''; S.fuente = '';
+  S.tribunal = ''; S.voces = ''; S.fecha_desde = ''; S.fecha_hasta = '';
+  document.querySelectorAll('.fcheck input').forEach(cb => cb.checked = false);
+  $('f-year-from').value = ''; $('f-year-to').value = '';
+  $('f-tribunal').value = ''; $('f-voces').value = '';
+  S.page = 1;
+  doSearch();
+}
+
+function hasFilters() {
+  return S.jurisdiccion || S.materia || S.fuente || S.tribunal || S.voces || S.fecha_desde || S.fecha_hasta;
+}
+
+// --- Detail modal ---
+async function openDetail(id) {
+  try {
+    const r = await fetch(API + '/api/fallo/' + id);
+    if (!r.ok) throw new Error();
+    S.detail = await r.json();
+  } catch {
+    S.detail = S.results.find(x => x.id === id) || null;
+  }
+  if (!S.detail) return;
+  const d = S.detail;
+
+  $('m-title').textContent = d.caratula || 'Detalle del fallo';
+
+  const fields = [
+    ['Tribunal', d.tribunal], ['Jurisdiccion', d.jurisdiccion],
+    ['Fecha', fmtDate(d.fecha)], ['Materia', d.materia],
+    ['Fuente', d.fuente], ['Actor', d.actor],
+    ['Demandado', d.demandado], ['Magistrados', Array.isArray(d.magistrados) ? d.magistrados.join(', ') : d.magistrados]
+  ];
+
+  let html = '<div class="detail-grid">';
+  fields.forEach(([label, val]) => {
+    if (val) html += `<div class="dfld"><label>${esc(label)}</label><span>${esc(String(val))}</span></div>`;
+  });
+  html += '</div>';
+
+  if (d.voces && d.voces.length) {
+    html += `<div class="dsection"><h4>Voces / Descriptores</h4><div class="dvoces">${d.voces.map(v => `<span class="voz">${esc(v)}</span>`).join('')}</div></div>`;
+  }
+  if (d.sumario) {
+    html += `<div class="dsection"><h4>Sumario</h4><p>${esc(d.sumario)}</p></div>`;
+  }
+  if (d.texto_completo) {
+    html += `<div class="dsection"><h4>Texto Completo</h4><p>${esc(d.texto_completo)}</p></div>`;
+  }
+
+  $('m-body').innerHTML = html;
+
+  // Source link
+  const src = $('btn-src');
+  if (d.url_original) { src.href = d.url_original; src.style.display = 'inline-flex'; }
+  else { src.style.display = 'none'; }
+
+  modalBg.classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeDetail() {
+  modalBg.classList.remove('open');
+  document.body.style.overflow = '';
+  S.detail = null;
+}
+
+function copyCite() {
+  const d = S.detail;
+  if (!d) return;
+  const cite = `${d.tribunal || ''}, "${d.caratula || ''}", ${fmtDate(d.fecha) || ''}${d.fuente ? ' (' + d.fuente + ')' : ''}`;
+  navigator.clipboard.writeText(cite).then(() => {
+    const btn = $('btn-cite');
+    btn.classList.add('ok');
+    btn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg> Copiado';
+    setTimeout(() => {
+      btn.classList.remove('ok');
+      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="15" height="15"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copiar cita';
+    }, 2000);
+  });
+}
+
+// --- Voces autocomplete ---
+function setupVocesAC() {
+  const input = $('f-voces');
+  const list = $('ac-voces');
+  let timer, hlIdx = -1;
+
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const v = input.value.trim();
+    if (v.length < 2) { list.classList.remove('open'); return; }
+    timer = setTimeout(async () => {
+      try {
+        const r = await fetch(API + '/api/voces?q=' + encodeURIComponent(v));
+        if (!r.ok) throw new Error();
+        const items = await r.json();
+        if (!items.length) { list.classList.remove('open'); return; }
+        hlIdx = -1;
+        list.innerHTML = items.slice(0, 15).map((it, i) => {
+          const txt = it.voz || it.name || it;
+          return `<div class="ac-item" data-i="${i}" data-v="${esc(txt)}">${esc(txt)}${it.count ? ` <small style="color:var(--text-muted)">(${fmtNum(it.count)})</small>` : ''}</div>`;
+        }).join('');
+        list.classList.add('open');
+        list.querySelectorAll('.ac-item').forEach(el => {
+          el.addEventListener('click', () => {
+            input.value = el.dataset.v;
+            list.classList.remove('open');
+            S.voces = el.dataset.v; S.page = 1; doSearch();
+          });
+        });
+      } catch { list.classList.remove('open'); }
+    }, 200);
+  });
+
+  input.addEventListener('keydown', e => {
+    const items = list.querySelectorAll('.ac-item');
+    if (!list.classList.contains('open') || !items.length) {
+      if (e.key === 'Enter') { S.voces = input.value.trim(); S.page = 1; doSearch(); }
+      return;
+    }
+    if (e.key === 'ArrowDown') { e.preventDefault(); hlIdx = Math.min(hlIdx + 1, items.length - 1); hlItems(items, hlIdx); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); hlIdx = Math.max(hlIdx - 1, 0); hlItems(items, hlIdx); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (hlIdx >= 0 && items[hlIdx]) { input.value = items[hlIdx].dataset.v; list.classList.remove('open'); S.voces = items[hlIdx].dataset.v; S.page = 1; doSearch(); }
+      else { list.classList.remove('open'); S.voces = input.value.trim(); S.page = 1; doSearch(); }
+    }
+    else if (e.key === 'Escape') list.classList.remove('open');
+  });
+
+  input.addEventListener('blur', () => setTimeout(() => list.classList.remove('open'), 150));
+}
+
+function hlItems(items, idx) {
+  items.forEach((el, i) => el.classList.toggle('hl', i === idx));
+}
+
+// --- Toggle filter group ---
+function toggleGroup(el) { el.parentElement.classList.toggle('collapsed'); }
+
+// --- Mobile filters ---
+function openMobFilters() { sidebar.classList.add('mob-open'); backdrop.classList.add('on'); document.body.style.overflow = 'hidden'; }
+function closeMobFilters() { sidebar.classList.remove('mob-open'); backdrop.classList.remove('on'); document.body.style.overflow = ''; }
+
+// --- Display states ---
+function showLoading() { rList.innerHTML = ''; pagingEl.innerHTML = ''; emptyEl.style.display = 'none'; noresEl.style.display = 'none'; loadingEl.classList.add('on'); rBar.classList.remove('visible'); }
+function showEmpty() { hideAll(); emptyEl.style.display = 'block'; renderActiveTags(); }
+function showNoResults() { hideAll(); rBar.classList.add('visible'); rCount.innerHTML = `<b>0</b> resultados <span class="time">(${S.time}s)</span>`; noresEl.style.display = 'block'; }
+function hideAll() { loadingEl.classList.remove('on'); emptyEl.style.display = 'none'; noresEl.style.display = 'none'; rList.innerHTML = ''; pagingEl.innerHTML = ''; rBar.classList.remove('visible'); }
+
+// --- URL state (hash-based) ---
+function writeURL() {
+  const p = new URLSearchParams();
+  if (S.q) p.set('q', S.q);
+  if (S.page > 1) p.set('p', S.page);
+  if (S.sort !== 'relevance') p.set('s', S.sort);
+  if (S.jurisdiccion) p.set('j', S.jurisdiccion);
+  if (S.fuente) p.set('f', S.fuente);
+  if (S.materia) p.set('m', S.materia);
+  if (S.tribunal) p.set('t', S.tribunal);
+  if (S.voces) p.set('v', S.voces);
+  if (S.fecha_desde) p.set('fd', S.fecha_desde);
+  if (S.fecha_hasta) p.set('fh', S.fecha_hasta);
+  const hash = p.toString();
+  history.replaceState(null, '', hash ? '#' + hash : window.location.pathname);
+}
+
+function readURL() {
+  const raw = window.location.hash.replace(/^#/, '');
+  if (!raw) return;
+  const p = new URLSearchParams(raw);
+  S.q = p.get('q') || '';
+  S.page = parseInt(p.get('p')) || 1;
+  S.sort = p.get('s') || 'relevance';
+  S.jurisdiccion = p.get('j') || '';
+  S.fuente = p.get('f') || '';
+  S.materia = p.get('m') || '';
+  S.tribunal = p.get('t') || '';
+  S.voces = p.get('v') || '';
+  S.fecha_desde = p.get('fd') || '';
+  S.fecha_hasta = p.get('fh') || '';
+}
+
+// Listen for hash changes (back/forward)
+window.addEventListener('hashchange', () => {
+  readURL();
+  qInput.value = S.q;
+  sortSel.value = S.sort;
+  restoreChecks();
+  if (S.q || hasFilters()) doSearch(); else showEmpty();
+});
+
+// --- Theme ---
+function loadTheme() {
+  const saved = localStorage.getItem('ja-theme');
+  if (saved) document.documentElement.setAttribute('data-theme', saved);
+  updateThemeIcon();
+}
+
+function toggleTheme() {
+  const curr = document.documentElement.getAttribute('data-theme');
+  const next = curr === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem('ja-theme', next);
+  updateThemeIcon();
+}
+
+function updateThemeIcon() {
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  $('icon-sun').style.display = dark ? 'none' : 'block';
+  $('icon-moon').style.display = dark ? 'block' : 'none';
+}
+
+// --- Export CSV ---
+function exportCSV() {
+  if (!S.results.length) { alert('No hay resultados para exportar. Realice una busqueda primero.'); return; }
+  const headers = ['Tribunal', 'Caratula', 'Jurisdiccion', 'Materia', 'Fuente', 'Fecha', 'Actor', 'Demandado', 'Sumario', 'Voces', 'URL'];
+  const rows = S.results.map(r => [
+    csvVal(r.tribunal), csvVal(r.caratula), csvVal(r.jurisdiccion), csvVal(r.materia), csvVal(r.fuente),
+    csvVal(r.fecha), csvVal(r.actor), csvVal(r.demandado),
+    csvVal((r.sumario || '').replace(/<[^>]*>/g, '')),
+    csvVal((r.voces || []).join('; ')), csvVal(r.url_original)
+  ]);
+
+  const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+  const BOM = '\uFEFF'; // UTF-8 BOM for Excel
+  const blob = new Blob([BOM + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'jurisprudencia_' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function csvVal(v) {
+  if (v == null) return '""';
+  const s = String(v).replace(/"/g, '""');
+  return '"' + s + '"';
+}
+
+// --- About ---
+function showAbout() {
+  S.detail = {
+    caratula: 'Acerca de JurisArgentina',
+    tribunal: '',
+    sumario: 'JurisArgentina es un buscador de jurisprudencia argentina que reune resoluciones judiciales de diversas fuentes publicas.\n\nEl objetivo es facilitar el acceso a la informacion juridica de forma gratuita, organizada y con herramientas de busqueda avanzada.\n\nFuentes de datos:\n- SAIJ (Sistema Argentino de Informacion Juridica) - ~1.1M resoluciones\n- JUBA (Jurisprudencia de la Provincia de Buenos Aires) - ~138K resoluciones\n- CSJN (Corte Suprema de Justicia de la Nacion) - ~108K resoluciones\n- TSJ CABA (Tribunal Superior de Justicia de CABA) - ~37K resoluciones'
+  };
+  $('m-title').textContent = 'Acerca de JurisArgentina';
+  $('m-body').innerHTML = `<div class="dsection"><p>${esc(S.detail.sumario)}</p></div>`;
+  $('btn-src').style.display = 'none';
+  modalBg.classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+// --- Reset app ---
+function resetApp() {
+  S.q = ''; S.page = 1; S.sort = 'relevance';
+  S.jurisdiccion = ''; S.materia = ''; S.fuente = '';
+  S.tribunal = ''; S.voces = ''; S.fecha_desde = ''; S.fecha_hasta = '';
+  qInput.value = '';
+  document.querySelectorAll('.fcheck input').forEach(cb => cb.checked = false);
+  $('f-year-from').value = ''; $('f-year-to').value = '';
+  $('f-tribunal').value = ''; $('f-voces').value = '';
+  document.querySelectorAll('.qtag').forEach(c => c.classList.remove('active'));
+  showEmpty();
+  writeURL();
+}
+
+// --- Utilities ---
+function esc(s) {
+  if (s == null) return '';
+  const m = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+  return String(s).replace(/[&<>"']/g, c => m[c]);
+}
+
+function fmtNum(n) { return new Intl.NumberFormat('es-AR').format(n); }
+
+function fmtDate(ds) {
+  if (!ds) return '';
+  try {
+    const d = new Date(ds + 'T00:00:00');
+    return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  } catch { return ds; }
+}
+
+function materiaClass(m) {
+  if (!m) return '';
+  const l = m.toLowerCase();
+  if (l.includes('civil') || l.includes('comercial')) return 'badge-civil';
+  if (l.includes('penal')) return 'badge-penal';
+  if (l.includes('laboral') || l.includes('trabajo')) return 'badge-laboral';
+  if (l.includes('familia')) return 'badge-familia';
+  if (l.includes('contencioso') || l.includes('administrativo')) return 'badge-admin';
+  return '';
+}
+
+function inputFocused() {
+  const t = document.activeElement?.tagName;
+  return t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT';
+}
+</script>
+</body>
+</html>
