@@ -30,6 +30,7 @@ API notes (validated against live SAIJ March 2026):
 import argparse
 import json
 import logging
+import os
 import sys
 import time
 from datetime import datetime, timedelta
@@ -45,8 +46,8 @@ from tqdm import tqdm
 # ---------------------------------------------------------------------------
 
 DB_CONFIG = {
-    "host": "76.13.71.141",
-    "port": 5434,
+    "host": os.environ.get("DB_HOST", "76.13.71.141"),
+    "port": int(os.environ.get("DB_PORT", "5434")),
     "dbname": "jurisprudencia",
     "user": "juris_admin",
     "password": "JuR1sPrud3nc1a_2026!",
@@ -147,10 +148,30 @@ def get_session() -> requests.Session:
             "Accept-Language": "es-AR,es;q=0.9",
         })
         # Visit homepage to get JSESSIONID cookie (required by SAIJ)
-        log.info("Initializing session (fetching SAIJ homepage for cookies)...")
-        resp = _session.get(SAIJ_HOME_URL, timeout=30)
-        resp.raise_for_status()
-        log.info("Session initialized. Cookies: %s", list(_session.cookies.keys()))
+        # Retry with backoff if SAIJ is temporarily down
+        for attempt in range(1, 6):
+            try:
+                log.info("Initializing session (fetching SAIJ homepage for cookies)...")
+                resp = _session.get(SAIJ_HOME_URL, timeout=30)
+                resp.raise_for_status()
+                log.info("Session initialized. Cookies: %s", list(_session.cookies.keys()))
+                break
+            except (requests.RequestException, requests.HTTPError) as exc:
+                if attempt == 5:
+                    raise
+                wait = RETRY_BACKOFF ** attempt * 10  # 20s, 40s, 80s, 160s
+                log.warning(
+                    "Session init failed (attempt %d/5): %s -- waiting %ds",
+                    attempt, exc, wait,
+                )
+                _session = requests.Session()
+                _session.headers.update({
+                    "Accept": "application/json",
+                    "User-Agent": BROWSER_UA,
+                    "Referer": SAIJ_HOME_URL,
+                    "Accept-Language": "es-AR,es;q=0.9",
+                })
+                time.sleep(wait)
     return _session
 
 

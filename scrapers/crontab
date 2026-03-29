@@ -1,0 +1,17 @@
+# JurisArgentina - Actualizacion automatica de jurisprudencia
+# Timezone: America/Argentina/Buenos_Aires (UTC-3)
+
+# SAIJ - Diario a las 03:00 AM ART (06:00 UTC)
+0 6 * * * /app/update_all.sh saij >> /var/log/juris-scraper.log 2>&1
+
+# CSJN - Diario a las 04:00 AM ART (07:00 UTC)
+0 7 * * * /app/update_all.sh csjn >> /var/log/juris-scraper.log 2>&1
+
+# TSJ CABA - Diario a las 04:30 AM ART (07:30 UTC)
+30 7 * * * /app/update_all.sh caba >> /var/log/juris-scraper.log 2>&1
+
+# JUBA - Semanal domingos a las 05:00 AM ART (08:00 UTC)
+0 8 * * 0 /app/update_all.sh juba >> /var/log/juris-scraper.log 2>&1
+
+# Todos juntos - Manual trigger (no programado, solo via update_all.sh all)
+
