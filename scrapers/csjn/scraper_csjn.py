@@ -650,16 +650,18 @@ def batch_upsert(conn, records: list) -> int:
     with conn.cursor() as cur:
         for record in records:
             try:
+                # Use SAVEPOINT per record to avoid losing the entire batch on error
+                cur.execute("SAVEPOINT sp_upsert")
                 cur.execute(UPSERT_SQL, record)
+                cur.execute("RELEASE SAVEPOINT sp_upsert")
                 inserted += 1
             except Exception as e:
-                conn.rollback()
+                cur.execute("ROLLBACK TO SAVEPOINT sp_upsert")
                 log.error(
                     "Error upserting id_externo=%s: %s",
                     record.get("id_externo"),
                     e,
                 )
-                # Re-begin para continuar con el siguiente
                 continue
         conn.commit()
     return inserted

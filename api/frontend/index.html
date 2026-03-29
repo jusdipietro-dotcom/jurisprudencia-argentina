@@ -322,7 +322,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
       </div>
     </a>
     <div class="header-actions">
-      <button class="btn-icon" id="btn-stats-toggle" title="Estadisticas" aria-label="Estadisticas">
+      <button class="btn-icon" id="btn-stats-toggle" title="Estadísticas" aria-label="Estadísticas">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="7" width="4" height="14"/><rect x="17" y="2" width="4" height="19"/></svg>
       </button>
       <button class="btn-icon" id="btn-theme" title="Cambiar tema" aria-label="Cambiar tema">
@@ -339,7 +339,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
     <div class="stats-ribbon-inner">
       <div class="stat-pill"><b id="st-total">--</b>&nbsp;resoluciones</div>
       <div class="stat-pill"><b id="st-fuentes">--</b>&nbsp;fuentes</div>
-      <div class="stat-pill">Periodo:&nbsp;<b id="st-rango">--</b></div>
+      <div class="stat-pill">Período:&nbsp;<b id="st-rango">--</b></div>
     </div>
   </div>
 </header>
@@ -389,9 +389,9 @@ input,select,textarea{font-family:inherit;font-size:inherit}
         <button class="btn-clear" id="btn-clear-all">Limpiar</button>
       </div>
 
-      <!-- Jurisdiccion -->
+      <!-- Jurisdicción -->
       <div class="fgroup" data-g="jurisdiccion">
-        <div class="fgroup-title" onclick="toggleGroup(this)">Jurisdiccion <span class="chevron">&#9660;</span></div>
+        <div class="fgroup-title" onclick="toggleGroup(this)">Jurisdicción <span class="chevron">&#9660;</span></div>
         <div class="fgroup-body" id="fg-jurisdiccion"></div>
       </div>
 
@@ -409,7 +409,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 
       <!-- Fecha -->
       <div class="fgroup" data-g="fecha">
-        <div class="fgroup-title" onclick="toggleGroup(this)">Periodo <span class="chevron">&#9660;</span></div>
+        <div class="fgroup-title" onclick="toggleGroup(this)">Período <span class="chevron">&#9660;</span></div>
         <div class="fgroup-body">
           <div class="fdate-row">
             <div><label>Desde</label><input type="number" id="f-year-from" class="finput" min="1800" max="2030" placeholder="Ej: 2020" style="font-variant-numeric:tabular-nums"></div>
@@ -423,7 +423,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
         <div class="fgroup-title" onclick="toggleGroup(this)">Tribunal <span class="chevron">&#9660;</span></div>
         <div class="fgroup-body">
           <div class="ac-wrap">
-            <input type="text" class="finput" id="f-tribunal" placeholder="Ej: Camara Civil..." autocomplete="off">
+            <input type="text" class="finput" id="f-tribunal" placeholder="Ej: Cámara Civil..." autocomplete="off">
           </div>
         </div>
       </div>
@@ -449,13 +449,13 @@ input,select,textarea{font-family:inherit;font-size:inherit}
       <div class="stats-panel-header">
         <h3>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="7" width="4" height="14"/><rect x="17" y="2" width="4" height="19"/></svg>
-          Estadisticas de la base
+          Estadísticas de la base
         </h3>
         <button onclick="document.getElementById('stats-panel').classList.remove('visible')" aria-label="Cerrar">&times;</button>
       </div>
       <div class="stats-grid" id="stats-grid"></div>
       <div class="chart-section" id="chart-fuentes">
-        <h4>Distribucion por Fuente</h4>
+        <h4>Distribución por Fuente</h4>
         <div class="bar-chart" id="bars-fuentes"></div>
       </div>
     </div>
@@ -469,8 +469,8 @@ input,select,textarea{font-family:inherit;font-size:inherit}
       <div class="rbar-right">
         <select class="sort-sel" id="sort-sel">
           <option value="relevance">Relevancia</option>
-          <option value="fecha_desc">Mas reciente</option>
-          <option value="fecha_asc">Mas antiguo</option>
+          <option value="fecha_desc">Más reciente</option>
+          <option value="fecha_asc">Más antiguo</option>
         </select>
       </div>
     </div>
@@ -488,14 +488,14 @@ input,select,textarea{font-family:inherit;font-size:inherit}
     <div class="empty" id="state-empty">
       <div class="empty-icon">&#9878;</div>
       <h3>Busque en la base de jurisprudencia</h3>
-      <p>Ingrese un termino de busqueda o utilice los filtros para encontrar resoluciones judiciales de toda la Argentina.</p>
+      <p>Ingrese un término de búsqueda o utilice los filtros para encontrar resoluciones judiciales de toda la Argentina.</p>
     </div>
 
     <!-- No results -->
     <div class="empty" id="state-noresults" style="display:none">
       <div class="empty-icon">&#128269;</div>
       <h3>No se encontraron resultados</h3>
-      <p>Intente con otros terminos de busqueda o modifique los filtros aplicados.</p>
+      <p>Intente con otros términos de búsqueda o modifique los filtros aplicados.</p>
       <div class="empty-chips">
         <button class="qtag" data-q="despido">Despido</button>
         <button class="qtag" data-q="danos y perjuicios">Danos y perjuicios</button>
@@ -532,7 +532,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 <!-- ===== FOOTER ===== -->
 <footer class="footer">
   <div class="footer-inner">
-    <div>JurisArgentina &middot; Datos de fuentes publicas: SAIJ, JUBA, CSJN, TSJ CABA <span id="foot-count"></span></div>
+    <div>JurisArgentina &middot; Datos de fuentes públicas: SAIJ, JUBA, CSJN, TSJ CABA <span id="foot-count"></span></div>
     <div><a href="#" onclick="showAbout();return false">Acerca de</a></div>
   </div>
 </footer>
@@ -802,8 +802,8 @@ function renderResults() {
   rList.innerHTML = S.results.map(r => {
     const mc = materiaClass(r.materia);
     const voces = (r.voces || []).slice(0, 4);
-    // The API returns ts_headline with <mark> tags when FTS is active, so use it directly
-    const sumario = r.sumario || '';
+    // Sanitize sumario: allow only <mark> tags from ts_headline, strip everything else
+    const sumario = (r.sumario || '').replace(/<(?!\/?mark\b)[^>]*>/gi, '');
 
     return `<article class="rcard" onclick="openDetail(${r.id})">
       <div class="rcard-top">
@@ -817,7 +817,7 @@ function renderResults() {
           <span class="rcard-date">${fmtDate(r.fecha)}</span>
         </div>
       </div>
-      <div class="rcard-title">${esc(r.caratula || 'Sin caratula')}</div>
+      <div class="rcard-title">${esc(r.caratula || 'Sin carátula')}</div>
       ${r.actor || r.demandado ? `<div class="rcard-partes"><strong>${esc(r.actor || '')}</strong>${r.actor && r.demandado ? ' c/ ' : ''}${r.demandado ? `<strong>${esc(r.demandado)}</strong>` : ''}</div>` : ''}
       ${sumario ? `<div class="rcard-sumario">${sumario}</div>` : ''}
       <div class="rcard-foot">
@@ -917,7 +917,7 @@ async function openDetail(id) {
   $('m-title').textContent = d.caratula || 'Detalle del fallo';
 
   const fields = [
-    ['Tribunal', d.tribunal], ['Jurisdiccion', d.jurisdiccion],
+    ['Tribunal', d.tribunal], ['Jurisdicción', d.jurisdiccion],
     ['Fecha', fmtDate(d.fecha)], ['Materia', d.materia],
     ['Fuente', d.fuente], ['Actor', d.actor],
     ['Demandado', d.demandado], ['Magistrados', Array.isArray(d.magistrados) ? d.magistrados.join(', ') : d.magistrados]
@@ -1105,8 +1105,8 @@ function updateThemeIcon() {
 
 // --- Export CSV ---
 function exportCSV() {
-  if (!S.results.length) { alert('No hay resultados para exportar. Realice una busqueda primero.'); return; }
-  const headers = ['Tribunal', 'Caratula', 'Jurisdiccion', 'Materia', 'Fuente', 'Fecha', 'Actor', 'Demandado', 'Sumario', 'Voces', 'URL'];
+  if (!S.results.length) { alert('No hay resultados para exportar. Realice una búsqueda primero.'); return; }
+  const headers = ['Tribunal', 'Caratula', 'Jurisdicción', 'Materia', 'Fuente', 'Fecha', 'Actor', 'Demandado', 'Sumario', 'Voces', 'URL'];
   const rows = S.results.map(r => [
     csvVal(r.tribunal), csvVal(r.caratula), csvVal(r.jurisdiccion), csvVal(r.materia), csvVal(r.fuente),
     csvVal(r.fecha), csvVal(r.actor), csvVal(r.demandado),
@@ -1136,7 +1136,7 @@ function showAbout() {
   S.detail = {
     caratula: 'Acerca de JurisArgentina',
     tribunal: '',
-    sumario: 'JurisArgentina es un buscador de jurisprudencia argentina que reune resoluciones judiciales de diversas fuentes publicas.\n\nEl objetivo es facilitar el acceso a la informacion juridica de forma gratuita, organizada y con herramientas de busqueda avanzada.\n\nFuentes de datos:\n- SAIJ (Sistema Argentino de Informacion Juridica) - ~1.1M resoluciones\n- JUBA (Jurisprudencia de la Provincia de Buenos Aires) - ~138K resoluciones\n- CSJN (Corte Suprema de Justicia de la Nacion) - ~108K resoluciones\n- TSJ CABA (Tribunal Superior de Justicia de CABA) - ~37K resoluciones'
+    sumario: 'JurisArgentina es un buscador de jurisprudencia argentina que reune resoluciones judiciales de diversas fuentes públicas.\n\nEl objetivo es facilitar el acceso a la información jurídica de forma gratuita, organizada y con herramientas de busqueda avanzada.\n\nFuentes de datos:\n- SAIJ (Sistema Argentino de Informacion Juridica) - ~1.1M resoluciones\n- JUBA (Jurisprudencia de la Provincia de Buenos Aires) - ~138K resoluciones\n- CSJN (Corte Suprema de Justicia de la Nacion) - ~108K resoluciones\n- TSJ CABA (Tribunal Superior de Justicia de CABA) - ~37K resoluciones'
   };
   $('m-title').textContent = 'Acerca de JurisArgentina';
   $('m-body').innerHTML = `<div class="dsection"><p>${esc(S.detail.sumario)}</p></div>`;

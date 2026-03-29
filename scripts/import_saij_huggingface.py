@@ -29,7 +29,7 @@ FUENTE = "saij"
 DB_CONFIG = {
     "host": "76.13.71.141",
     "port": 5434,
-    "dbname": "fallos",
+    "dbname": "jurisprudencia",
     "user": "juris_admin",
     "password": "JuR1sPrud3nc1a_2026!",
 }
@@ -96,9 +96,26 @@ def extract_voces(record: dict) -> Optional[list]:
         return None
 
     result = []
+    # Handle nested SAIJ format: {'descriptor': [{'elegido': {'termino': 'despido'}, ...}]}
+    if isinstance(descriptores, dict) and "descriptor" in descriptores:
+        descriptores = descriptores["descriptor"]
+        if isinstance(descriptores, str):
+            # Sometimes it's a JSON string
+            try:
+                descriptores = json.loads(descriptores)
+            except (json.JSONDecodeError, TypeError):
+                pass
+
     if isinstance(descriptores, list):
         for item in descriptores:
             if isinstance(item, dict):
+                # SAIJ nested format: {'elegido': {'termino': 'despido'}}
+                elegido = item.get("elegido", {})
+                if isinstance(elegido, dict):
+                    termino = elegido.get("termino")
+                    if termino:
+                        result.append(str(termino).strip())
+                        continue
                 termino = item.get("termino") or item.get("descripcion") or item.get("nombre")
                 if termino:
                     result.append(str(termino).strip())
@@ -412,6 +429,13 @@ def flush_batch(conn, batch: list, stats: dict):
 
     if not tuples:
         return
+
+    # Deduplicate within batch by id_externo (index 1) to avoid
+    # "ON CONFLICT DO UPDATE command cannot affect row a second time"
+    seen = {}
+    for t in tuples:
+        seen[t[1]] = t  # last one wins
+    tuples = list(seen.values())
 
     try:
         with conn.cursor() as cur:

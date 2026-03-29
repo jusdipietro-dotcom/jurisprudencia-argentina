@@ -8,6 +8,7 @@ faceted filtering, pagination, and relevance scoring.
 import os
 import math
 import logging
+import time
 from datetime import date
 from typing import Optional
 
@@ -68,8 +69,8 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_credentials=False,
+    allow_methods=["GET"],
     allow_headers=["*"],
 )
 
@@ -78,6 +79,19 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 
 TABLE = "fallos"  # adjust if the actual table name differs
+
+# Simple TTL cache for expensive endpoints
+_cache = {}
+
+def cached(key: str, ttl: int = 300):
+    """Get cached value if fresh, else None. ttl in seconds."""
+    entry = _cache.get(key)
+    if entry and (time.time() - entry[1]) < ttl:
+        return entry[0]
+    return None
+
+def set_cache(key: str, value):
+    _cache[key] = (value, time.time())
 
 
 def _row_to_dict(row: asyncpg.Record) -> dict:
@@ -340,6 +354,10 @@ async def get_fallo(fallo_id: int):
 
 @app.get("/api/stats")
 async def stats():
+    c = cached("stats", ttl=300)
+    if c:
+        return c
+
     async with pool.acquire() as conn:
         total = await conn.fetchval(f"SELECT COUNT(*) FROM {TABLE}")
 
@@ -359,7 +377,7 @@ async def stats():
             f"SELECT MIN(fecha) AS min_fecha, MAX(fecha) AS max_fecha FROM {TABLE}"
         )
 
-    return {
+    result = {
         "total": total,
         "by_fuente": [dict(r) for r in by_fuente],
         "by_jurisdiccion": [dict(r) for r in by_jurisdiccion],
@@ -369,6 +387,8 @@ async def stats():
             "max": date_range["max_fecha"].isoformat() if date_range["max_fecha"] else None,
         },
     }
+    set_cache("stats", result)
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -407,6 +427,10 @@ async def voces_autocomplete(
 @app.get("/api/filters")
 async def get_filters():
     """Return all distinct filter values available in the database."""
+    c = cached("filters", ttl=600)
+    if c:
+        return c
+
     async with pool.acquire() as conn:
         jurisdicciones = await conn.fetch(
             f"SELECT DISTINCT jurisdiccion FROM {TABLE} "
@@ -425,12 +449,14 @@ async def get_filters():
             f"WHERE fuente IS NOT NULL ORDER BY fuente"
         )
 
-    return {
+    result = {
         "jurisdicciones": [r["jurisdiccion"] for r in jurisdicciones],
         "materias": [r["materia"] for r in materias],
         "tribunales": [r["tribunal"] for r in tribunales],
         "fuentes": [r["fuente"] for r in fuentes],
     }
+    set_cache("filters", result)
+    return result
 
 
 # ---------------------------------------------------------------------------
