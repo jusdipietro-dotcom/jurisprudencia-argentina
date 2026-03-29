@@ -52,7 +52,7 @@ async def lifespan(app: FastAPI):
         DATABASE_URL,
         min_size=POOL_MIN,
         max_size=POOL_MAX,
-        command_timeout=30,
+        command_timeout=60,
     )
     logger.info("Connection pool created.")
     yield
@@ -108,40 +108,36 @@ def _row_to_dict(row: asyncpg.Record) -> dict:
 
 async def _estimate_count(conn, where_clause: str, params: list) -> int:
     """
-    For unfiltered or very broad queries use the EXPLAIN trick to get a fast
-    row-count estimate.  For filtered queries fall back to real COUNT with
-    a 5s timeout so the API stays responsive.
+    Fast row-count estimation using EXPLAIN for filtered queries
+    and pg_class for unfiltered. Never does a real COUNT(*) which
+    would block for seconds on 1.4M rows.
     """
+    import re as _re
+
     if not where_clause.strip():
-        # No filters — use pg_class estimate (instant)
+        # No filters — use pg_class estimate (instant, <1ms)
         row = await conn.fetchrow(
-            f"SELECT reltuples::bigint AS est FROM pg_class WHERE relname = $1",
+            "SELECT reltuples::bigint AS est FROM pg_class WHERE relname = $1",
             TABLE,
         )
         if row and row["est"] and row["est"] > 0:
             return int(row["est"])
 
-    # Filtered query — real count with timeout
-    sql = f"SELECT COUNT(*) AS cnt FROM {TABLE}"
+    # Filtered query — use EXPLAIN to get planner estimate (instant, <5ms)
+    explain_sql = f"EXPLAIN SELECT 1 FROM {TABLE}"
     if where_clause:
-        sql += f" WHERE {where_clause}"
+        explain_sql += f" WHERE {where_clause}"
     try:
-        await conn.execute("SET LOCAL statement_timeout = '5000'")
-        row = await conn.fetchrow(sql, *params)
-        return int(row["cnt"])
+        rows = await conn.fetch(explain_sql, *params)
+        if rows:
+            plan_text = str(rows[0][0])
+            m = _re.search(r'rows=(\d+)', plan_text)
+            if m:
+                return int(m.group(1))
     except Exception:
-        # Timeout — use EXPLAIN estimate
-        explain_sql = f"EXPLAIN SELECT 1 FROM {TABLE}"
-        if where_clause:
-            explain_sql += f" WHERE {where_clause}"
-        try:
-            rows = await conn.fetch(explain_sql, *params)
-            plan_text = rows[0][0] if rows else ""
-            import re
-            m = re.search(r'rows=(\d+)', plan_text)
-            return int(m.group(1)) if m else 0
-        except Exception:
-            return 0
+        pass
+
+    return 0
 
 
 def _build_ts_query_safe(raw: str) -> str:
@@ -246,47 +242,25 @@ async def search(
         order_by = "fecha DESC NULLS LAST"
 
     # --- Build SELECT columns -----------------------------------------------
-    select_cols = [
-        "id",
-        "fuente",
-        "tribunal",
-        "jurisdiccion",
-        "materia",
-        "fecha",
-        "caratula",
-        "actor",
-        "demandado",
-        "magistrados",
-        "voces",
-        "url_original",
-    ]
+    # No ts_headline — highlighting done in frontend JS for speed
+    select_cols = "id, fuente, tribunal, jurisdiccion, materia, fecha, caratula, actor, demandado, magistrados, voces, url_original, LEFT(sumario, 500) AS sumario"
 
-    # Sumario: truncated + highlighted if FTS
     if has_fts:
         fts_param_idx = 1
-        select_cols.append(
-            f"ts_headline('spanish_unaccent', COALESCE(sumario, ''), "
-            f"websearch_to_tsquery('spanish_unaccent', ${fts_param_idx}), "
-            f"'MaxWords=80, MinWords=30, MaxFragments=2, StartSel=<mark>, StopSel=</mark>') AS sumario"
-        )
-        select_cols.append(
-            f"ts_rank_cd(tsv_busqueda, websearch_to_tsquery('spanish_unaccent', ${fts_param_idx})) AS relevance"
-        )
+        rank_expr = f"ts_rank_cd(tsv_busqueda, websearch_to_tsquery('spanish_unaccent', ${fts_param_idx}))"
+        select_cols += f", {rank_expr} AS relevance"
     else:
-        select_cols.append("LEFT(sumario, 500) AS sumario")
-        select_cols.append("0::float AS relevance")
+        select_cols += ", 0::float AS relevance"
 
     offset = (page - 1) * per_page
 
-    select_sql = ", ".join(select_cols)
-    data_sql = f"SELECT {select_sql} FROM {TABLE}"
+    data_sql = f"SELECT {select_cols} FROM {TABLE}"
     if where_clause:
         data_sql += f" WHERE {where_clause}"
     data_sql += f" ORDER BY {order_by} LIMIT ${idx} OFFSET ${idx + 1}"
     params_data = params + [per_page, offset]
 
     async with pool.acquire() as conn:
-        # Count + data in parallel using a transaction for consistency
         total = await _estimate_count(conn, where_clause, params)
         rows = await conn.fetch(data_sql, *params_data)
 
