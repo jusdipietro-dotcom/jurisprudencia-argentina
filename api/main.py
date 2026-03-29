@@ -13,10 +13,12 @@ from datetime import date
 from typing import Optional
 
 import asyncpg
+import hashlib
 from pathlib import Path
-from fastapi import FastAPI, Query, HTTPException
+from fastapi import FastAPI, Query, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
 
@@ -73,6 +75,7 @@ app.add_middleware(
     allow_methods=["GET"],
     allow_headers=["*"],
 )
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -106,11 +109,11 @@ def _row_to_dict(row: asyncpg.Record) -> dict:
 async def _estimate_count(conn, where_clause: str, params: list) -> int:
     """
     For unfiltered or very broad queries use the EXPLAIN trick to get a fast
-    row-count estimate.  For filtered queries fall back to real COUNT but with
-    a short timeout so the API stays responsive.
+    row-count estimate.  For filtered queries fall back to real COUNT with
+    a 5s timeout so the API stays responsive.
     """
     if not where_clause.strip():
-        # No filters — use pg_class estimate
+        # No filters — use pg_class estimate (instant)
         row = await conn.fetchrow(
             f"SELECT reltuples::bigint AS est FROM pg_class WHERE relname = $1",
             TABLE,
@@ -118,12 +121,27 @@ async def _estimate_count(conn, where_clause: str, params: list) -> int:
         if row and row["est"] and row["est"] > 0:
             return int(row["est"])
 
-    # Filtered query — real count (with statement_timeout safety)
+    # Filtered query — real count with timeout
     sql = f"SELECT COUNT(*) AS cnt FROM {TABLE}"
     if where_clause:
         sql += f" WHERE {where_clause}"
-    row = await conn.fetchrow(sql, *params)
-    return int(row["cnt"])
+    try:
+        await conn.execute("SET LOCAL statement_timeout = '5000'")
+        row = await conn.fetchrow(sql, *params)
+        return int(row["cnt"])
+    except Exception:
+        # Timeout — use EXPLAIN estimate
+        explain_sql = f"EXPLAIN SELECT 1 FROM {TABLE}"
+        if where_clause:
+            explain_sql += f" WHERE {where_clause}"
+        try:
+            rows = await conn.fetch(explain_sql, *params)
+            plan_text = rows[0][0] if rows else ""
+            import re
+            m = re.search(r'rows=(\d+)', plan_text)
+            return int(m.group(1)) if m else 0
+        except Exception:
+            return 0
 
 
 def _build_ts_query_safe(raw: str) -> str:
@@ -144,6 +162,7 @@ def _build_ts_query_safe(raw: str) -> str:
 
 @app.get("/api/search")
 async def search(
+    request: Request,
     q: Optional[str] = Query(None, description="Full-text search query"),
     jurisdiccion: Optional[str] = Query(None),
     materia: Optional[str] = Query(None),
@@ -156,6 +175,12 @@ async def search(
     per_page: int = Query(20, ge=1, le=100),
     sort: str = Query("relevance", pattern="^(relevance|fecha_desc|fecha_asc)$"),
 ):
+    # Cache key from query params (60s TTL for search results)
+    cache_key = f"search:{request.url.query}"
+    c = cached(cache_key, ttl=60)
+    if c:
+        return c
+
     conditions: list[str] = []
     params: list = []
     idx = 1  # $1, $2, ... parameter index
@@ -325,7 +350,7 @@ async def search(
 
     results = [_row_to_dict(r) for r in rows]
 
-    return {
+    response = {
         "total": total,
         "page": page,
         "per_page": per_page,
@@ -333,6 +358,8 @@ async def search(
         "results": results,
         "filters": filters,
     }
+    set_cache(cache_key, response)
+    return response
 
 
 # ---------------------------------------------------------------------------
@@ -401,22 +428,33 @@ async def voces_autocomplete(
 ):
     """
     Autocomplete for voces/descriptores.
-    Unnests the voces array column and searches with ILIKE prefix match.
+    Uses materialized view voces_distinct for instant results.
+    Falls back to full UNNEST if materialized view doesn't exist.
     """
     async with pool.acquire() as conn:
-        rows = await conn.fetch(
-            f"""
-            SELECT voz, COUNT(*) AS count
-            FROM (
-                SELECT UNNEST(voces) AS voz FROM {TABLE}
-            ) sub
-            WHERE voz ILIKE $1
-            GROUP BY voz
-            ORDER BY count DESC
-            LIMIT 20
-            """,
-            f"%{q}%",
-        )
+        try:
+            # Fast path: use pre-computed materialized view
+            rows = await conn.fetch(
+                """
+                SELECT voz, count
+                FROM voces_distinct
+                WHERE LOWER(voz) LIKE LOWER($1)
+                ORDER BY count DESC
+                LIMIT 20
+                """,
+                f"%{q}%",
+            )
+        except Exception:
+            # Fallback: full table scan (slow but works without materialized view)
+            rows = await conn.fetch(
+                f"""
+                SELECT voz, COUNT(*) AS count
+                FROM (SELECT UNNEST(voces) AS voz FROM {TABLE}) sub
+                WHERE voz ILIKE $1
+                GROUP BY voz ORDER BY count DESC LIMIT 20
+                """,
+                f"%{q}%",
+            )
     return [{"voz": r["voz"], "count": r["count"]} for r in rows]
 
 

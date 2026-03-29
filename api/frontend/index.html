@@ -658,8 +658,15 @@ function bind() {
 }
 
 // --- API: Search ---
+let _searchCtrl = null; // AbortController to cancel stale requests
+
 async function doSearch() {
   if (!S.q && !hasFilters()) { showEmpty(); writeURL(); return; }
+
+  // Cancel any in-flight search request
+  if (_searchCtrl) _searchCtrl.abort();
+  _searchCtrl = new AbortController();
+
   showLoading();
   writeURL();
   renderActiveTags();
@@ -679,7 +686,7 @@ async function doSearch() {
 
   const t0 = performance.now();
   try {
-    const r = await fetch(API + '/api/search?' + p);
+    const r = await fetch(API + '/api/search?' + p, { signal: _searchCtrl.signal });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const d = await r.json();
     S.time = ((performance.now() - t0) / 1000).toFixed(2);
@@ -688,6 +695,7 @@ async function doSearch() {
     S.pages = d.pages || 0;
     if (S.results.length === 0) showNoResults(); else renderResults();
   } catch (err) {
+    if (err.name === 'AbortError') return; // Cancelled by newer search, ignore
     console.error('Search error:', err);
     S.time = ((performance.now() - t0) / 1000).toFixed(2);
     S.results = []; S.total = 0; S.pages = 0;
