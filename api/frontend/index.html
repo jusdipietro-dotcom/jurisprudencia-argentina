@@ -632,10 +632,10 @@ mark{background:rgba(201,168,76,.3);color:inherit;padding:1px 2px;border-radius:
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         Copiar cita
       </button>
-      <a class="btn-source" id="btn-src" href="#" target="_blank" rel="noopener" style="display:none" aria-label="Ver fuente original">
-        Ver fuente original
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-      </a>
+      <button class="btn-source" id="btn-src" style="display:none" aria-label="Ver fallo completo" onclick="openFullText()">
+        Ver fallo completo
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      </button>
     </div>
   </div>
 </div>
@@ -1074,6 +1074,48 @@ function hasFilters() {
 // --- Detail modal ---
 let _detailCtrl = null;
 
+function openFullText() {
+  if (!S.detail) return;
+  const d = S.detail;
+  // Close modal
+  modalOverlay.classList.remove('open');
+  document.body.style.overflow = '';
+
+  // Build full-text reading page inside the body
+  const fullView = document.createElement('div');
+  fullView.id = 'fulltext-view';
+  fullView.style.cssText = 'position:fixed;inset:0;z-index:10000;background:var(--bg);overflow-y:auto;padding:0';
+  fullView.innerHTML =
+    '<div style="max-width:900px;margin:0 auto;padding:2rem 1.5rem 4rem">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2rem">' +
+    '<button type="button" onclick="closeFullText()" style="background:var(--navy);color:#fff;border:none;padding:.6rem 1.2rem;border-radius:var(--radius);cursor:pointer;font-size:.9rem">&larr; Volver al buscador</button>' +
+    '<button type="button" onclick="window.print()" style="background:var(--gold);color:#1a1a2e;border:none;padding:.6rem 1.2rem;border-radius:var(--radius);cursor:pointer;font-size:.9rem">Imprimir</button>' +
+    '</div>' +
+    '<h1 style="font-size:1.5rem;color:var(--text);line-height:1.4;margin-bottom:1rem">' + esc(d.caratula || 'Fallo') + '</h1>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1.5rem">' +
+    (d.tribunal ? '<span class="badge badge-jurisdiccion">' + esc(d.tribunal) + '</span>' : '') +
+    (d.jurisdiccion ? '<span class="badge badge-materia">' + esc(d.jurisdiccion) + '</span>' : '') +
+    (d.fecha ? '<span class="badge badge-fuente">' + fmtDate(d.fecha) + '</span>' : '') +
+    (d.fuente ? '<span class="badge" style="background:var(--gold-50);color:var(--gold-dark)">' + esc(d.fuente) + '</span>' : '') +
+    '</div>' +
+    (d.magistrados ? '<p style="color:var(--text-secondary);margin-bottom:1rem"><strong>Magistrados:</strong> ' + esc(String(d.magistrados)) + '</p>' : '') +
+    (d.voces && d.voces.length ? '<div style="margin-bottom:1.5rem">' + d.voces.map(function(v){return '<span class="voz">' + esc(v) + '</span>';}).join(' ') + '</div>' : '') +
+    (d.sumario ? '<div style="margin-bottom:2rem"><h2 style="font-size:1.1rem;color:var(--gold-dark);margin-bottom:.75rem;border-bottom:2px solid var(--gold);padding-bottom:.4rem">Sumario</h2><div style="color:var(--text);line-height:1.8;white-space:pre-wrap">' + esc(d.sumario) + '</div></div>' : '') +
+    (d.texto_completo ? '<div><h2 style="font-size:1.1rem;color:var(--gold-dark);margin-bottom:.75rem;border-bottom:2px solid var(--gold);padding-bottom:.4rem">Texto Completo del Fallo</h2><div style="color:var(--text);line-height:1.9;white-space:pre-wrap;font-size:.95rem">' + esc(d.texto_completo) + '</div></div>' : '<p style="color:var(--text-muted);font-style:italic">El texto completo de este fallo no se encuentra disponible en formato digital.</p>') +
+    '<div style="margin-top:3rem;padding-top:1.5rem;border-top:1px solid var(--border);color:var(--text-muted);font-size:.85rem">' +
+    '<p>Fuente: ' + esc(d.fuente || '') + ' | JurisArgentina</p>' +
+    '</div></div>';
+  document.body.appendChild(fullView);
+  document.body.style.overflow = 'hidden';
+  window.scrollTo(0, 0);
+}
+
+function closeFullText() {
+  const fv = document.getElementById('fulltext-view');
+  if (fv) fv.remove();
+  document.body.style.overflow = '';
+}
+
 async function openDetail(id) {
   if (_detailCtrl) _detailCtrl.abort();
   _detailCtrl = new AbortController();
@@ -1117,9 +1159,9 @@ async function openDetail(id) {
 
   $('m-body').innerHTML = html;
 
-  // Source link
+  // "Ver fallo completo" button — always show if there's texto_completo or sumario
   const src = $('btn-src');
-  if (d.url_original) { src.href = d.url_original; src.style.display = 'inline-flex'; }
+  if (d.texto_completo || d.sumario) { src.style.display = 'inline-flex'; }
   else { src.style.display = 'none'; }
 
   modalOverlay.classList.add('open');
@@ -1340,7 +1382,7 @@ function exportCSV() {
     csvVal(r.tribunal), csvVal(r.caratula), csvVal(r.jurisdiccion), csvVal(r.materia), csvVal(r.fuente),
     csvVal(r.fecha), csvVal(r.actor), csvVal(r.demandado),
     csvVal((r.sumario || '').replace(/<[^>]*>/g, '')),
-    csvVal((r.voces || []).join('; ')), csvVal(r.url_original)
+    csvVal((r.voces || []).join('; '))
   ]);
   const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
   const BOM = '\uFEFF';
