@@ -346,7 +346,40 @@ async def get_fallo(fallo_id: int):
         row = await conn.fetchrow(f"SELECT * FROM {TABLE} WHERE id = $1", fallo_id)
     if not row:
         raise HTTPException(status_code=404, detail="Fallo not found")
-    return _row_to_dict(row)
+    result = _row_to_dict(row)
+
+    # If no texto_completo and we have a uuid_saij, try to fetch from SAIJ on-demand
+    if (not result.get("texto_completo")) and result.get("uuid_saij"):
+        try:
+            import httpx
+            saij_url = f"https://www.saij.gob.ar/view-document?guid={result['uuid_saij']}"
+            async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "Mozilla/5.0"}) as client:
+                resp = await client.get(saij_url)
+                if resp.status_code == 200:
+                    import json as _json
+                    raw = resp.json()
+                    data_str = raw.get("data", "")
+                    if isinstance(data_str, str) and data_str:
+                        doc = _json.loads(data_str)
+                    elif isinstance(data_str, dict):
+                        doc = data_str
+                    else:
+                        doc = None
+                    if doc:
+                        content = doc.get("document", {}).get("content", {})
+                        texto = content.get("texto")
+                        if texto and isinstance(texto, str) and len(texto) > 50:
+                            result["texto_completo"] = texto
+                            # Save to DB for next time
+                            async with pool.acquire() as conn2:
+                                await conn2.execute(
+                                    f"UPDATE {TABLE} SET texto_completo = $1 WHERE id = $2",
+                                    texto, fallo_id
+                                )
+        except Exception as e:
+            logger.debug("SAIJ fetch failed for %s: %s", result.get("uuid_saij"), e)
+
+    return result
 
 
 # ---------------------------------------------------------------------------

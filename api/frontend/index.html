@@ -444,12 +444,12 @@ mark{background:rgba(201,168,76,.3);color:inherit;padding:1px 2px;border-radius:
     </div>
     <div class="search-hint">Presione <kbd>/</kbd> para enfocar &middot; Busca entre 1.4M de resoluciones judiciales</div>
     <div class="quick-tags" id="quick-tags" role="list" aria-label="Busquedas sugeridas">
-      <button class="qtag" data-q="Danos y perjuicios" role="listitem">Danos y perjuicios</button>
+      <button class="qtag" data-q="Daños y perjuicios" role="listitem">Daños y perjuicios</button>
       <button class="qtag" data-q="Despido" role="listitem">Despido</button>
       <button class="qtag" data-q="Amparo" role="listitem">Amparo</button>
       <button class="qtag" data-q="Alimentos" role="listitem">Alimentos</button>
       <button class="qtag" data-q="Divorcio" role="listitem">Divorcio</button>
-      <button class="qtag" data-q="Accidente de transito" role="listitem">Accidente de transito</button>
+      <button class="qtag" data-q="Accidente de tránsito" role="listitem">Accidente de tránsito</button>
     </div>
   </div>
 </section>
@@ -583,7 +583,7 @@ mark{background:rgba(201,168,76,.3);color:inherit;padding:1px 2px;border-radius:
       <h3>Busque en la base de jurisprudencia</h3>
       <p>Ingrese un termino de busqueda o utilice los filtros para encontrar resoluciones judiciales de toda la Argentina.</p>
       <div class="suggest-chips">
-        <button class="qtag" data-q="Danos y perjuicios">Danos y perjuicios</button>
+        <button class="qtag" data-q="Daños y perjuicios">Daños y perjuicios</button>
         <button class="qtag" data-q="Despido">Despido</button>
         <button class="qtag" data-q="Amparo">Amparo</button>
         <button class="qtag" data-q="Alimentos">Alimentos</button>
@@ -1101,7 +1101,23 @@ function openFullText() {
     (d.magistrados ? '<p style="color:var(--text-secondary);margin-bottom:1rem"><strong>Magistrados:</strong> ' + esc(String(d.magistrados)) + '</p>' : '') +
     (d.voces && d.voces.length ? '<div style="margin-bottom:1.5rem">' + d.voces.map(function(v){return '<span class="voz">' + esc(v) + '</span>';}).join(' ') + '</div>' : '') +
     (d.sumario ? '<div style="margin-bottom:2rem"><h2 style="font-size:1.1rem;color:var(--gold-dark);margin-bottom:.75rem;border-bottom:2px solid var(--gold);padding-bottom:.4rem">Sumario</h2><div style="color:var(--text);line-height:1.8;white-space:pre-wrap">' + esc(d.sumario) + '</div></div>' : '') +
-    (d.texto_completo ? '<div><h2 style="font-size:1.1rem;color:var(--gold-dark);margin-bottom:.75rem;border-bottom:2px solid var(--gold);padding-bottom:.4rem">Texto Completo del Fallo</h2><div style="color:var(--text);line-height:1.9;white-space:pre-wrap;font-size:.95rem">' + esc(d.texto_completo) + '</div></div>' : '<p style="color:var(--text-muted);font-style:italic">El texto completo de este fallo no se encuentra disponible en formato digital.</p>') +
+    '<div><h2 style="font-size:1.1rem;color:var(--gold-dark);margin-bottom:.75rem;border-bottom:2px solid var(--gold);padding-bottom:.4rem">' + (d.texto_completo ? 'Texto Completo del Fallo' : 'Ficha del Fallo') + '</h2>' +
+    (d.texto_completo ? '<div style="color:var(--text);line-height:1.9;white-space:pre-wrap;font-size:.95rem">' + esc(d.texto_completo) + '</div>' :
+    '<div style="color:var(--text);line-height:1.8">' +
+    '<table style="width:100%;border-collapse:collapse">' +
+    '<tr style="border-bottom:1px solid var(--border)"><td style="padding:.6rem 1rem .6rem 0;font-weight:600;color:var(--text-secondary);width:140px;vertical-align:top">Tribunal</td><td style="padding:.6rem 0">' + esc(d.tribunal || '-') + '</td></tr>' +
+    '<tr style="border-bottom:1px solid var(--border)"><td style="padding:.6rem 1rem .6rem 0;font-weight:600;color:var(--text-secondary);vertical-align:top">Fecha</td><td style="padding:.6rem 0">' + fmtDate(d.fecha) + '</td></tr>' +
+    '<tr style="border-bottom:1px solid var(--border)"><td style="padding:.6rem 1rem .6rem 0;font-weight:600;color:var(--text-secondary);vertical-align:top">Jurisdicción</td><td style="padding:.6rem 0">' + esc(d.jurisdiccion || '-') + '</td></tr>' +
+    '<tr style="border-bottom:1px solid var(--border)"><td style="padding:.6rem 1rem .6rem 0;font-weight:600;color:var(--text-secondary);vertical-align:top">Fuente</td><td style="padding:.6rem 0">' + esc(d.fuente || '-') + '</td></tr>' +
+    '<tr style="border-bottom:1px solid var(--border)"><td style="padding:.6rem 1rem .6rem 0;font-weight:600;color:var(--text-secondary);vertical-align:top">Carátula</td><td style="padding:.6rem 0">' + esc(d.caratula || '-') + '</td></tr>' +
+    (d.actor ? '<tr style="border-bottom:1px solid var(--border)"><td style="padding:.6rem 1rem .6rem 0;font-weight:600;color:var(--text-secondary);vertical-align:top">Actor</td><td style="padding:.6rem 0">' + esc(d.actor) + '</td></tr>' : '') +
+    (d.demandado ? '<tr style="border-bottom:1px solid var(--border)"><td style="padding:.6rem 1rem .6rem 0;font-weight:600;color:var(--text-secondary);vertical-align:top">Demandado</td><td style="padding:.6rem 0">' + esc(d.demandado) + '</td></tr>' : '') +
+    (d.magistrados ? '<tr style="border-bottom:1px solid var(--border)"><td style="padding:.6rem 1rem .6rem 0;font-weight:600;color:var(--text-secondary);vertical-align:top">Magistrados</td><td style="padding:.6rem 0">' + esc(String(d.magistrados)) + '</td></tr>' : '') +
+    (d.materia ? '<tr style="border-bottom:1px solid var(--border)"><td style="padding:.6rem 1rem .6rem 0;font-weight:600;color:var(--text-secondary);vertical-align:top">Materia</td><td style="padding:.6rem 0">' + esc(d.materia) + '</td></tr>' : '') +
+    '</table>' +
+    (d.voces && d.voces.length ? '<div style="margin-top:1.25rem"><strong style="color:var(--text-secondary)">Descriptores:</strong><div style="margin-top:.5rem">' + d.voces.map(function(v){return '<span class="voz">' + esc(v) + '</span>';}).join(' ') + '</div></div>' : '') +
+    '</div>') +
+    '</div>' +
     '<div style="margin-top:3rem;padding-top:1.5rem;border-top:1px solid var(--border);color:var(--text-muted);font-size:.85rem">' +
     '<p>Fuente: ' + esc(d.fuente || '') + ' | JurisArgentina</p>' +
     '</div></div>';
@@ -1159,10 +1175,9 @@ async function openDetail(id) {
 
   $('m-body').innerHTML = html;
 
-  // "Ver fallo completo" button — always show if there's texto_completo or sumario
+  // "Ver fallo completo" button — always show
   const src = $('btn-src');
-  if (d.texto_completo || d.sumario) { src.style.display = 'inline-flex'; }
-  else { src.style.display = 'none'; }
+  src.style.display = 'inline-flex';
 
   modalOverlay.classList.add('open');
   document.body.style.overflow = 'hidden';
