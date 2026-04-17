@@ -56,6 +56,31 @@ async def lifespan(app: FastAPI):
         command_timeout=60,
     )
     logger.info("Connection pool created.")
+
+    # Ensure voces_distinct materialized view exists (speeds up /api/voces autocomplete
+    # from a full UNNEST scan to an indexed LIKE over ~10k distinct rows).
+    try:
+        async with pool.acquire() as conn:
+            await conn.execute(
+                """
+                CREATE MATERIALIZED VIEW IF NOT EXISTS voces_distinct AS
+                SELECT voz, COUNT(*)::int AS count
+                FROM (SELECT UNNEST(voces) AS voz FROM fallos) s
+                WHERE voz IS NOT NULL AND length(trim(voz)) > 0
+                GROUP BY voz
+                WITH DATA
+                """
+            )
+            await conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_voces_distinct_voz ON voces_distinct (LOWER(voz) text_pattern_ops)"
+            )
+            await conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_voces_distinct_count ON voces_distinct (count DESC)"
+            )
+        logger.info("voces_distinct materialized view ensured.")
+    except Exception as e:
+        logger.warning("Could not ensure voces_distinct materialized view: %s", e)
+
     yield
     logger.info("Closing connection pool...")
     await pool.close()
