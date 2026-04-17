@@ -230,7 +230,6 @@ if r.status_code in (200, 201):
     print(f"URL: {N8N_URL}/workflow/{wf_id}")
     print(f"\nPENDIENTE: Configurar credencial PostgreSQL en n8n UI")
     print(f"  Node 'Query DB' necesita credencial Postgres:")
-    print(f"  Host: 76.13.71.141 | Port: 5434 | DB: jurisprudencia")
-    print(f"  User: juris_admin | Pass: JuR1sPrud3nc1a_2026!")
+    print(f"  Host / port / db / user / password en Credenciales/JURIS_DB.txt")
 else:
     print(f"Error: {r.text[:500]}")

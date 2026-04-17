@@ -1,3 +1,4 @@
+import os
 #!/usr/bin/env python3
 """
 SCBA Sentencias Scraper
@@ -34,9 +35,9 @@ from tqdm import tqdm
 DB_CONFIG = {
     "host": "76.13.71.141",
     "port": 5434,
-    "dbname": "jurisprudencia",
-    "user": "juris_admin",
-    "password": "JuR1sPrud3nc1a_2026!",
+    "dbname": os.environ.get("DB_NAME", "jurisprudencia"),
+    "user": os.environ.get("DB_USER", "juris_admin"),
+    "password": os.environ.get("DB_PASSWORD", ""),
 }
 
 SOURCES = {

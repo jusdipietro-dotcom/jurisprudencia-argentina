@@ -8,9 +8,11 @@ import os
 import time
 
 # --- Config ---
-HOST = "76.13.71.141"
-USER = "root"
-PASSWORD = ",Oj@S'nf'#YT-mb6x9u1"
+HOST = os.environ.get("VPS_HOST", "76.13.71.141")
+USER = os.environ.get("VPS_USER", "root")
+PASSWORD = os.environ.get("VPS_PASSWORD", "")
+if not PASSWORD:
+    raise SystemExit("Set VPS_PASSWORD env var before running deploy_api.py")
 REMOTE_DIR = "/opt/jurisprudencia-api"
 CONTAINER_NAME = "jurisprudencia-api"
 IMAGE_NAME = "jurisprudencia-api"
@@ -25,7 +27,9 @@ FILES_TO_TRANSFER = [
 
 FRONTEND_FILE = ("frontend/index.html", "frontend/index.html")
 
-DATABASE_URL = "postgresql://juris_admin:JuR1sPrud3nc1a_2026!@jurisprudencia-db:5432/jurisprudencia"
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+if not DATABASE_URL:
+    raise SystemExit("Set DATABASE_URL env var before running deploy_api.py")
 
 
 def safe_print(text):

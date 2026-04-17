@@ -26,10 +26,11 @@ from contextlib import asynccontextmanager
 # Configuration
 # ---------------------------------------------------------------------------
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql://juris_admin:JuR1sPrud3nc1a_2026!@76.13.71.141:5434/jurisprudencia",
-)
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    raise RuntimeError(
+        "DATABASE_URL env var is required. Set it in the deployment environment."
+    )
 
 POOL_MIN = int(os.getenv("POOL_MIN", "2"))
 POOL_MAX = int(os.getenv("POOL_MAX", "10"))

@@ -1,12 +1,15 @@
 """
 Fix: port 8080 conflict - check what's using it, remove failed container, and re-run.
 """
+import os
 import paramiko
 import time
 
-HOST = "76.13.71.141"
-USER = "root"
-PASSWORD = ",Oj@S'nf'#YT-mb6x9u1"
+HOST = os.environ.get("VPS_HOST", "76.13.71.141")
+USER = os.environ.get("VPS_USER", "root")
+PASSWORD = os.environ.get("VPS_PASSWORD", "")
+if not PASSWORD:
+    raise SystemExit("Set VPS_PASSWORD env var before running deploy_fix.py")
 
 def safe_print(text):
     try:
@@ -46,7 +49,9 @@ def main():
     ssh_exec(ssh, "docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'", "All containers")
 
     # Try port 8081 instead
-    DATABASE_URL = "postgresql://juris_admin:JuR1sPrud3nc1a_2026!@jurisprudencia-db:5432/jurisprudencia"
+    DATABASE_URL = os.environ.get("DATABASE_URL", "")
+    if not DATABASE_URL:
+        raise SystemExit("Set DATABASE_URL env var (postgresql://...)")
     run_cmd = (
         f"docker run -d "
         f"--name jurisprudencia-api "

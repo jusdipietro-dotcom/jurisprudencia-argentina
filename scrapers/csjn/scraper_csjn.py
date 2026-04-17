@@ -44,9 +44,9 @@ from urllib3.util.retry import Retry
 DB_CONFIG = {
     "host": os.environ.get("DB_HOST", "76.13.71.141"),
     "port": int(os.environ.get("DB_PORT", "5434")),
-    "dbname": "jurisprudencia",
-    "user": "juris_admin",
-    "password": "JuR1sPrud3nc1a_2026!",
+    "dbname": os.environ.get("DB_NAME", "jurisprudencia"),
+    "user": os.environ.get("DB_USER", "juris_admin"),
+    "password": os.environ.get("DB_PASSWORD", ""),
 }
 
 BASE_URL = "https://sjconsulta.csjn.gov.ar/sjconsulta"

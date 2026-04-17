@@ -1,3 +1,4 @@
+import os
 """
 Scraper: Poder Judicial de Tucumán - Jurisprudencia
 Fuente: pj_tucuman
@@ -47,8 +48,8 @@ from tqdm import tqdm
 # ── Config ───────────────────────────────────────────────────────────
 DB_CONFIG = dict(
     host="76.13.71.141", port=5434,
-    dbname="jurisprudencia", user="juris_admin",
-    password="JuR1sPrud3nc1a_2026!",
+    dbname=os.environ.get("DB_NAME", "jurisprudencia"), user=os.environ.get("DB_USER", "juris_admin"),
+    password=os.environ.get("DB_PASSWORD", ""),
 )
 FUENTE = "pj_tucuman"
 BASE = "https://juris.justucuman.gov.ar"
@@ -345,6 +346,12 @@ def upsert_batch(conn, records: list) -> int:
             now,
             now,
         ))
+
+    # Dedup by (fuente, id_externo) to avoid ON CONFLICT affecting same row twice in a batch
+    _seen: dict = {}
+    for _row in rows:
+        _seen[(_row[0], _row[1])] = _row
+    rows = list(_seen.values())
 
     with conn.cursor() as cur:
         execute_values(cur, sql, rows, page_size=50)
