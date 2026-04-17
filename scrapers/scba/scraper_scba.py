@@ -231,7 +231,7 @@ def parse_record(item: dict, fuente: str) -> Optional[dict]:
         "fuente": fuente,
         "id_externo": f"{fuente}_{id_externo}",
         "tribunal": organismo,
-        "jurisdiccion": "Provincial",
+        "jurisdiccion": "Buenos Aires",
         "provincia": "Buenos Aires",
         "materia": materia,
         "fecha": fecha,

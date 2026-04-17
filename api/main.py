@@ -57,6 +57,20 @@ async def lifespan(app: FastAPI):
     )
     logger.info("Connection pool created.")
 
+    # Re-label provincia-scoped fallos under the correct jurisdiccion so the
+    # UI dropdown groups JUBA/SCBA under "Buenos Aires" instead of the generic
+    # "Provincial" bucket. Idempotent: only touches rows still mislabeled.
+    try:
+        async with pool.acquire() as conn:
+            n = await conn.execute(
+                "UPDATE fallos SET jurisdiccion = 'Buenos Aires' "
+                "WHERE fuente IN ('juba','scba') AND jurisdiccion = 'Provincial'"
+            )
+            if n and n != "UPDATE 0":
+                logger.info("Backfill jurisdiccion JUBA/SCBA: %s", n)
+    except Exception as e:
+        logger.warning("Could not backfill jurisdiccion: %s", e)
+
     # Ensure voces_distinct materialized view exists (speeds up /api/voces autocomplete
     # from a full UNNEST scan to an indexed LIKE over ~10k distinct rows).
     try:

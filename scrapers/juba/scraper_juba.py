@@ -57,7 +57,7 @@ DETAIL_URL = f"{BASE_URL}/VerTextoCompleto.aspx?idFallo={{id}}"
 SEARCH_URL = f"{BASE_URL}/Buscar.aspx"
 
 FUENTE = "juba"
-JURISDICCION = "Provincial"
+JURISDICCION = "Buenos Aires"
 PROVINCIA = "Buenos Aires"
 
 REQUEST_DELAY = 0.5          # seconds between requests
