@@ -68,6 +68,8 @@ async def lifespan(app: FastAPI):
             )
             if n and n != "UPDATE 0":
                 logger.info("Backfill jurisdiccion JUBA/SCBA: %s", n)
+                # Refresh planner statistics so count estimates reflect new distribution
+                await conn.execute("ANALYZE fallos (jurisdiccion)")
     except Exception as e:
         logger.warning("Could not backfill jurisdiccion: %s", e)
 
@@ -553,50 +555,9 @@ async def health():
     try:
         async with pool.acquire() as conn:
             await conn.fetchval("SELECT 1")
-        return {"status": "ok", "version": "juris-20260416-pba"}
+        return {"status": "ok"}
     except Exception as e:
         raise HTTPException(status_code=503, detail=str(e))
-
-
-@app.post("/admin/backfill-jurisdiccion")
-async def admin_backfill_jurisdiccion(token: str = Query(...)):
-    """One-shot backfill for JUBA/SCBA rows mislabeled as jurisdiccion='Provincial'.
-
-    Requires JURIS_ADMIN_TOKEN env var to be set and match the token query param.
-    """
-    expected = os.getenv("JURIS_ADMIN_TOKEN", "")
-    if not expected or token != expected:
-        raise HTTPException(status_code=403, detail="forbidden")
-
-    result = {}
-    try:
-        async with pool.acquire() as conn:
-            # Show counts BEFORE
-            before = await conn.fetch(
-                "SELECT fuente, jurisdiccion, COUNT(*) c FROM fallos "
-                "WHERE fuente IN ('juba','scba') GROUP BY fuente, jurisdiccion ORDER BY c DESC"
-            )
-            result["before"] = [dict(r) for r in before]
-
-            # Run the update
-            status = await conn.execute(
-                "UPDATE fallos SET jurisdiccion = 'Buenos Aires' "
-                "WHERE fuente IN ('juba','scba') AND jurisdiccion = 'Provincial'"
-            )
-            result["update_status"] = status
-
-            # Counts AFTER
-            after = await conn.fetch(
-                "SELECT fuente, jurisdiccion, COUNT(*) c FROM fallos "
-                "WHERE fuente IN ('juba','scba') GROUP BY fuente, jurisdiccion ORDER BY c DESC"
-            )
-            result["after"] = [dict(r) for r in after]
-
-            # Invalidate caches
-            _cache.clear()
-    except Exception as e:
-        raise HTTPException(500, f"backfill failed: {e}")
-    return result
 
 
 # ---------------------------------------------------------------------------
