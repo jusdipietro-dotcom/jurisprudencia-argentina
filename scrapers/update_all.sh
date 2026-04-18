@@ -15,8 +15,19 @@ MODE_FLAG="--${MODE:-update}"
 DATE=$(date '+%Y-%m-%d %H:%M:%S')
 
 echo "============================================================"
-echo "[$DATE] JurisArgentina update: $SOURCE"
+echo "[$DATE] JurisArgentina update: $SOURCE (mode=$MODE_FLAG)"
 echo "============================================================"
+
+# Heartbeat SQL: registrar arranque para diagnostico (sin acceso a logs)
+heartbeat() {
+    local status="$1"
+    PGPASSWORD="${DB_PASSWORD}" psql -h "${DB_HOST:-siteai-db}" -p "${DB_PORT:-5432}" \
+        -U "${DB_USER:-postgres}" -d "${DB_NAME:-jurisprudencia}" \
+        -c "INSERT INTO import_stats (fuente, started_at, mode, status, details) VALUES ('wrapper-${SOURCE}', NOW(), '${MODE_FLAG}', '${status}', '{}'::jsonb)" \
+        > /dev/null 2>&1 || echo "[WARN] heartbeat SQL fail (psql or DB issue)"
+}
+
+heartbeat "starting"
 
 run_saij() {
     echo "[$(date '+%H:%M:%S')] SAIJ update starting..."
