@@ -12,11 +12,16 @@ RUN pip install --no-cache-dir \
     beautifulsoup4 \
     lxml
 
-# Copy all scrapers
+# Copy all scrapers (9 fuentes)
 COPY saij/scraper_saij.py /app/scrapers/saij/scraper_saij.py
 COPY csjn/scraper_csjn.py /app/scrapers/csjn/scraper_csjn.py
 COPY caba/scraper_caba.py /app/scrapers/caba/scraper_caba.py
 COPY juba/scraper_juba.py /app/scrapers/juba/scraper_juba.py
+COPY scba/scraper_scba.py /app/scrapers/scba/scraper_scba.py
+COPY pjn/scraper_pjn.py /app/scrapers/pjn/scraper_pjn.py
+COPY provinciales/scraper_mendoza.py /app/scrapers/provinciales/scraper_mendoza.py
+COPY provinciales/scraper_santafe.py /app/scrapers/provinciales/scraper_santafe.py
+COPY provinciales/scraper_tucuman.py /app/scrapers/provinciales/scraper_tucuman.py
 
 # Copy cron config and entrypoint
 COPY crontab /etc/cron.d/juris-cron
@@ -29,7 +34,9 @@ RUN chmod 0644 /etc/cron.d/juris-cron && \
     touch /var/log/juris-scraper.log
 
 ENV PYTHONUNBUFFERED=1
-ENV DB_HOST=jurisprudencia-db
+ENV DB_HOST=siteai-db
 ENV DB_PORT=5432
+ENV DB_NAME=jurisprudencia
+ENV DB_USER=postgres
 
 CMD ["/app/entrypoint.sh"]
