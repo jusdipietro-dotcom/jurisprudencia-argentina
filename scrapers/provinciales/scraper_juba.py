@@ -31,8 +31,10 @@ from tqdm import tqdm
 
 # ── Config ───────────────────────────────────────────────────────────
 DB_CONFIG = dict(
-    host="76.13.71.141", port=5434,
-    dbname=os.environ.get("DB_NAME", "jurisprudencia"), user=os.environ.get("DB_USER", "juris_admin"),
+    host=os.environ.get("DB_HOST", "siteai-db"),
+    port=int(os.environ.get("DB_PORT", "5432")),
+    dbname=os.environ.get("DB_NAME", "jurisprudencia"),
+    user=os.environ.get("DB_USER", "postgres"),
     password=os.environ.get("DB_PASSWORD", ""),
 )
 FUENTE = "juba"
