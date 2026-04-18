@@ -2,7 +2,8 @@
 # JurisArgentina - Update script (full sources)
 # Usage: update_all.sh [saij|csjn|caba|juba|scba|pjn|mendoza|santafe|tucuman|all]
 
-set -e
+# NO usar set -e: run_scraper captura rc manualmente y queremos seguir con la
+# siguiente fuente aunque una falle.
 
 DB_HOST="${DB_HOST:-siteai-db}"
 DB_PORT="${DB_PORT:-5432}"
@@ -28,70 +29,52 @@ heartbeat() {
         > /dev/null 2>&1 || echo "[WARN] heartbeat SQL fail (psql or DB issue)"
 }
 
+# Heartbeat con detalles extendidos (exit_code, tail del log, fuente especifica)
+# Uso: heartbeat_finished <fuente> <exit_code> <log_tmp_file>
+heartbeat_finished() {
+    local fuente="$1"
+    local exit_code="$2"
+    local log_file="$3"
+    local status="finished"
+    if [ "$exit_code" != "0" ]; then status="failed"; fi
+    # Tail 30 lineas + escape para JSON (sacar comillas dobles y saltos raros)
+    local tail_log=""
+    if [ -f "$log_file" ]; then
+        tail_log=$(tail -30 "$log_file" | tr -d '\r' | sed 's/"/'"'"'/g' | sed ':a;N;$!ba;s/\n/\\n/g')
+    fi
+    PGPASSWORD="${DB_PASSWORD}" psql -h "${DB_HOST:-siteai-db}" -p "${DB_PORT:-5432}" \
+        -U "${DB_USER:-postgres}" -d "${DB_NAME:-jurisprudencia}" \
+        -c "INSERT INTO import_stats (fuente, started_at, mode, details) VALUES ('scraper-${fuente}', NOW(), '${MODE_FLAG}', jsonb_build_object('status', '${status}', 'exit_code', ${exit_code}, 'log_tail', \$\$${tail_log}\$\$))" \
+        > /dev/null 2>&1 || echo "[WARN] heartbeat_finished SQL fail"
+}
+
+# Runner que captura exit_code y publica heartbeat con tail del log
+run_scraper() {
+    local fuente="$1"
+    local dir="$2"
+    local script="$3"
+    local log_tmp="/tmp/scraper-${fuente}-$$.log"
+    echo "[$(date '+%H:%M:%S')] ${fuente} update starting..."
+    cd "$dir"
+    python "$script" $MODE_FLAG > "$log_tmp" 2>&1
+    local rc=$?
+    cat "$log_tmp"
+    heartbeat_finished "$fuente" "$rc" "$log_tmp"
+    rm -f "$log_tmp"
+    echo "[$(date '+%H:%M:%S')] ${fuente} done (exit=${rc})."
+}
+
 heartbeat "starting"
 
-run_saij() {
-    echo "[$(date '+%H:%M:%S')] SAIJ update starting..."
-    cd /app/scrapers/saij
-    python scraper_saij.py $MODE_FLAG || echo "[WARN] SAIJ failed"
-    echo "[$(date '+%H:%M:%S')] SAIJ done."
-}
-
-run_csjn() {
-    echo "[$(date '+%H:%M:%S')] CSJN update starting..."
-    cd /app/scrapers/csjn
-    python scraper_csjn.py $MODE_FLAG || echo "[WARN] CSJN failed"
-    echo "[$(date '+%H:%M:%S')] CSJN done."
-}
-
-run_caba() {
-    echo "[$(date '+%H:%M:%S')] CABA update starting..."
-    cd /app/scrapers/caba
-    python scraper_caba.py $MODE_FLAG || echo "[WARN] CABA failed"
-    echo "[$(date '+%H:%M:%S')] CABA done."
-}
-
-run_juba() {
-    echo "[$(date '+%H:%M:%S')] JUBA update starting..."
-    cd /app/scrapers/juba
-    python scraper_juba.py $MODE_FLAG || echo "[WARN] JUBA failed"
-    echo "[$(date '+%H:%M:%S')] JUBA done."
-}
-
-run_scba() {
-    echo "[$(date '+%H:%M:%S')] SCBA update starting..."
-    cd /app/scrapers/scba
-    python scraper_scba.py $MODE_FLAG || echo "[WARN] SCBA failed"
-    echo "[$(date '+%H:%M:%S')] SCBA done."
-}
-
-run_pjn() {
-    echo "[$(date '+%H:%M:%S')] PJN update starting..."
-    cd /app/scrapers/pjn
-    python scraper_pjn.py $MODE_FLAG || echo "[WARN] PJN failed"
-    echo "[$(date '+%H:%M:%S')] PJN done."
-}
-
-run_mendoza() {
-    echo "[$(date '+%H:%M:%S')] Mendoza update starting..."
-    cd /app/scrapers/provinciales
-    python scraper_mendoza.py $MODE_FLAG || echo "[WARN] Mendoza failed"
-    echo "[$(date '+%H:%M:%S')] Mendoza done."
-}
-
-run_santafe() {
-    echo "[$(date '+%H:%M:%S')] Santa Fe update starting..."
-    cd /app/scrapers/provinciales
-    python scraper_santafe.py $MODE_FLAG || echo "[WARN] Santa Fe failed"
-    echo "[$(date '+%H:%M:%S')] Santa Fe done."
-}
-
-run_tucuman() {
-    echo "[$(date '+%H:%M:%S')] Tucuman update starting..."
-    cd /app/scrapers/provinciales
-    python scraper_tucuman.py $MODE_FLAG || echo "[WARN] Tucuman failed"
-    echo "[$(date '+%H:%M:%S')] Tucuman done."
-}
+run_saij()    { run_scraper "saij"    /app/scrapers/saij         scraper_saij.py; }
+run_csjn()    { run_scraper "csjn"    /app/scrapers/csjn         scraper_csjn.py; }
+run_caba()    { run_scraper "caba"    /app/scrapers/caba         scraper_caba.py; }
+run_juba()    { run_scraper "juba"    /app/scrapers/juba         scraper_juba.py; }
+run_scba()    { run_scraper "scba"    /app/scrapers/scba         scraper_scba.py; }
+run_pjn()     { run_scraper "pjn"     /app/scrapers/pjn          scraper_pjn.py; }
+run_mendoza() { run_scraper "mendoza" /app/scrapers/provinciales scraper_mendoza.py; }
+run_santafe() { run_scraper "santafe" /app/scrapers/provinciales scraper_santafe.py; }
+run_tucuman() { run_scraper "tucuman" /app/scrapers/provinciales scraper_tucuman.py; }
 
 case "$SOURCE" in
     saij)    run_saij ;;
