@@ -1,10 +1,10 @@
 #!/bin/bash
-# JurisArgentina - Update script
-# Usage: update_all.sh [saij|csjn|caba|juba|all]
+# JurisArgentina - Update script (full sources)
+# Usage: update_all.sh [saij|csjn|caba|juba|scba|pjn|mendoza|santafe|tucuman|all]
 
 set -e
 
-DB_HOST="${DB_HOST:-jurisprudencia-db}"
+DB_HOST="${DB_HOST:-siteai-db}"
 DB_PORT="${DB_PORT:-5432}"
 
 export PYTHONUNBUFFERED=1
@@ -19,43 +19,93 @@ echo "============================================================"
 run_saij() {
     echo "[$(date '+%H:%M:%S')] SAIJ update starting..."
     cd /app/scrapers/saij
-    python scraper_saij.py --update || echo "[WARN] SAIJ update failed"
-    echo "[$(date '+%H:%M:%S')] SAIJ update done."
+    python scraper_saij.py --update || echo "[WARN] SAIJ failed"
+    echo "[$(date '+%H:%M:%S')] SAIJ done."
 }
 
 run_csjn() {
     echo "[$(date '+%H:%M:%S')] CSJN update starting..."
     cd /app/scrapers/csjn
-    python scraper_csjn.py --update || echo "[WARN] CSJN update failed"
-    echo "[$(date '+%H:%M:%S')] CSJN update done."
+    python scraper_csjn.py --update || echo "[WARN] CSJN failed"
+    echo "[$(date '+%H:%M:%S')] CSJN done."
 }
 
 run_caba() {
     echo "[$(date '+%H:%M:%S')] CABA update starting..."
     cd /app/scrapers/caba
-    python scraper_caba.py --update || echo "[WARN] CABA update failed"
-    echo "[$(date '+%H:%M:%S')] CABA update done."
+    python scraper_caba.py --update || echo "[WARN] CABA failed"
+    echo "[$(date '+%H:%M:%S')] CABA done."
 }
 
 run_juba() {
     echo "[$(date '+%H:%M:%S')] JUBA update starting..."
     cd /app/scrapers/juba
-    python scraper_juba.py --update || echo "[WARN] JUBA update failed"
-    echo "[$(date '+%H:%M:%S')] JUBA update done."
+    python scraper_juba.py --update || echo "[WARN] JUBA failed"
+    echo "[$(date '+%H:%M:%S')] JUBA done."
+}
+
+run_scba() {
+    echo "[$(date '+%H:%M:%S')] SCBA update starting..."
+    cd /app/scrapers/scba
+    python scraper_scba.py --update || echo "[WARN] SCBA failed"
+    echo "[$(date '+%H:%M:%S')] SCBA done."
+}
+
+run_pjn() {
+    echo "[$(date '+%H:%M:%S')] PJN update starting..."
+    cd /app/scrapers/pjn
+    python scraper_pjn.py --update || echo "[WARN] PJN failed"
+    echo "[$(date '+%H:%M:%S')] PJN done."
+}
+
+run_mendoza() {
+    echo "[$(date '+%H:%M:%S')] Mendoza update starting..."
+    cd /app/scrapers/provinciales
+    python scraper_mendoza.py --update || echo "[WARN] Mendoza failed"
+    echo "[$(date '+%H:%M:%S')] Mendoza done."
+}
+
+run_santafe() {
+    echo "[$(date '+%H:%M:%S')] Santa Fe update starting..."
+    cd /app/scrapers/provinciales
+    python scraper_santafe.py --update || echo "[WARN] Santa Fe failed"
+    echo "[$(date '+%H:%M:%S')] Santa Fe done."
+}
+
+run_tucuman() {
+    echo "[$(date '+%H:%M:%S')] Tucuman update starting..."
+    cd /app/scrapers/provinciales
+    python scraper_tucuman.py --update || echo "[WARN] Tucuman failed"
+    echo "[$(date '+%H:%M:%S')] Tucuman done."
 }
 
 case "$SOURCE" in
-    saij) run_saij ;;
-    csjn) run_csjn ;;
-    caba) run_caba ;;
-    juba) run_juba ;;
+    saij)    run_saij ;;
+    csjn)    run_csjn ;;
+    caba)    run_caba ;;
+    juba)    run_juba ;;
+    scba)    run_scba ;;
+    pjn)     run_pjn ;;
+    mendoza) run_mendoza ;;
+    santafe) run_santafe ;;
+    tucuman) run_tucuman ;;
+    provinciales)
+        run_mendoza
+        run_santafe
+        run_tucuman
+        ;;
     all)
         run_saij
         run_csjn
         run_caba
         run_juba
+        run_scba
+        run_pjn
+        run_mendoza
+        run_santafe
+        run_tucuman
         ;;
-    *) echo "Unknown source: $SOURCE. Use: saij|csjn|caba|juba|all" ;;
+    *) echo "Unknown source: $SOURCE. Use: saij|csjn|caba|juba|scba|pjn|mendoza|santafe|tucuman|provinciales|all" ;;
 esac
 
 echo "[$(date '+%H:%M:%S')] Update complete."
