@@ -599,6 +599,8 @@ def scrape_fallos(session: requests.Session, conn, start_id: int, end_id: int):
     skipped = 0
     errors = 0
     consecutive_empty = 0
+    consecutive_errors = 0
+    CONSECUTIVE_ERRORS_MAX = 50  # si el sitio falla 50 veces seguidas, abortar
 
     pbar = tqdm(id_list, desc="Scraping fallos", unit="fallo")
     for id_fallo in pbar:
@@ -609,9 +611,17 @@ def scrape_fallos(session: requests.Session, conn, start_id: int, end_id: int):
 
         if not resp:
             errors += 1
+            consecutive_errors += 1
+            if consecutive_errors >= CONSECUTIVE_ERRORS_MAX:
+                log.warning(
+                    f"Abortando: {CONSECUTIVE_ERRORS_MAX} errores consecutivos (sitio JUBA caido o rate-limit). "
+                    f"Stats: scraped={scraped}, empty={skipped}, errors={errors}"
+                )
+                break
             pbar.set_postfix(scraped=scraped, empty=skipped, errors=errors)
             continue
 
+        consecutive_errors = 0
         fallo = extract_fallo_from_detail(resp.text, id_fallo)
 
         if fallo is None:
@@ -819,11 +829,19 @@ def main():
             log.info(f"Done. Total JUBA records in DB: {final_count} (+{final_count - existing_count})")
 
         elif args.update:
-            start_id = existing_max + 1 if existing_max > 0 else 1
+            end_id = args.end if args.end is not None else find_max_id_fallo(session)
+
+            # Si DB vacia, scrapeamos solo los ultimos UPDATE_WINDOW fallos (no desde ID=1)
+            # Los IDs viejos del sitio JUBA devuelven 500 y desperdician tiempo/requests.
+            UPDATE_WINDOW = 5000
+            if existing_max > 0:
+                start_id = existing_max + 1
+            else:
+                start_id = max(1, end_id - UPDATE_WINDOW)
+                log.info(f"DB sin fallos JUBA previos — arrancando en los ultimos {UPDATE_WINDOW} IDs (no desde ID=1)")
+
             if args.start is not None:
                 start_id = max(start_id, args.start)
-
-            end_id = args.end if args.end is not None else find_max_id_fallo(session)
 
             if start_id > end_id:
                 log.info(f"No new fallos to scrape (DB max: {existing_max}, JUBA max: {end_id})")
