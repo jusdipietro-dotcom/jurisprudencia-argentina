@@ -23,14 +23,11 @@ COPY provinciales/scraper_mendoza.py /app/scrapers/provinciales/scraper_mendoza.
 COPY provinciales/scraper_santafe.py /app/scrapers/provinciales/scraper_santafe.py
 COPY provinciales/scraper_tucuman.py /app/scrapers/provinciales/scraper_tucuman.py
 
-# Copy cron config and entrypoint
-COPY crontab /etc/cron.d/juris-cron
+# Copy entrypoint scripts (crontab se genera dinamicamente en entrypoint.sh)
 COPY entrypoint.sh /app/entrypoint.sh
 COPY update_all.sh /app/update_all.sh
 
-RUN chmod 0644 /etc/cron.d/juris-cron && \
-    chmod +x /app/entrypoint.sh /app/update_all.sh && \
-    crontab /etc/cron.d/juris-cron && \
+RUN chmod +x /app/entrypoint.sh /app/update_all.sh && \
     touch /var/log/juris-scraper.log
 
 ENV PYTHONUNBUFFERED=1

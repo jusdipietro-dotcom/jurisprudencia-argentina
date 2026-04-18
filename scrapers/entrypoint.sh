@@ -39,7 +39,8 @@ WRAPPER
 chmod +x /app/run_with_env.sh
 
 # Crontab — PRIORIDAD: BA + CABA (diarios). Otras fuentes con menor frecuencia.
-cat > /etc/cron.d/juris-cron << 'CRON'
+# IMPORTANTE: usar crontab del usuario (no /etc/cron.d/) para evitar requerir campo USER
+cat > /tmp/juris-cron << 'CRON'
 # === PRIORITARIOS (diario) — BA + CABA ===
 0 6 * * * /app/run_with_env.sh caba >> /var/log/juris-scraper.log 2>&1
 30 6 * * * /app/run_with_env.sh juba >> /var/log/juris-scraper.log 2>&1
@@ -53,8 +54,9 @@ cat > /etc/cron.d/juris-cron << 'CRON'
 0 9 * * 5 /app/run_with_env.sh tucuman >> /var/log/juris-scraper.log 2>&1
 0 10 * * 2 /app/run_with_env.sh pjn >> /var/log/juris-scraper.log 2>&1
 CRON
-chmod 0644 /etc/cron.d/juris-cron
-crontab /etc/cron.d/juris-cron
+crontab /tmp/juris-cron
+# Limpiar /etc/cron.d/juris-cron si quedo del build (formato invalido sin USER)
+rm -f /etc/cron.d/juris-cron
 
 # Si RUN_ON_STARTUP=true|all -> corre TODOS los scrapers ahora en background
 # Si RUN_ON_STARTUP=saij,csjn -> corre esas fuentes (lista coma-separada)
@@ -72,6 +74,10 @@ if [ -n "$RUN_ON_STARTUP" ]; then
     echo "[startup] scrapers lanzados -- ver logs en /var/log/juris-scraper.log"
 fi
 
-# Start cron in foreground
+# Iniciar cron como servicio + tail logs para mantener container vivo
 echo "Starting cron daemon..."
-cron -f
+service cron start || cron
+echo "[startup] cron iniciado. Container vivo via tail -f /var/log/juris-scraper.log"
+# Asegurar que el log existe
+touch /var/log/juris-scraper.log
+exec tail -f /var/log/juris-scraper.log
