@@ -19,11 +19,12 @@ echo "[$DATE] JurisArgentina update: $SOURCE (mode=$MODE_FLAG)"
 echo "============================================================"
 
 # Heartbeat SQL: registrar arranque para diagnostico (sin acceso a logs)
+# Schema: fuente/started_at/mode/details. Status va dentro de details (JSONB).
 heartbeat() {
     local status="$1"
     PGPASSWORD="${DB_PASSWORD}" psql -h "${DB_HOST:-siteai-db}" -p "${DB_PORT:-5432}" \
         -U "${DB_USER:-postgres}" -d "${DB_NAME:-jurisprudencia}" \
-        -c "INSERT INTO import_stats (fuente, started_at, mode, status, details) VALUES ('wrapper-${SOURCE}', NOW(), '${MODE_FLAG}', '${status}', '{}'::jsonb)" \
+        -c "INSERT INTO import_stats (fuente, started_at, mode, details) VALUES ('wrapper-${SOURCE}', NOW(), '${MODE_FLAG}', jsonb_build_object('status', '${status}'))" \
         > /dev/null 2>&1 || echo "[WARN] heartbeat SQL fail (psql or DB issue)"
 }
 

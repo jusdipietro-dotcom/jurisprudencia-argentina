@@ -2,9 +2,10 @@
 # JurisArgentina Scraper Container Entrypoint
 
 # HEARTBEAT INMEDIATO: registrar que el container arrancó (diagnostico)
+# Schema real: fuente/started_at/mode/details (details es JSONB, incluye status + metadata)
 PGPASSWORD="${DB_PASSWORD}" psql -h "${DB_HOST:-siteai-db}" -p "${DB_PORT:-5432}" \
     -U "${DB_USER:-postgres}" -d "${DB_NAME:-jurisprudencia}" \
-    -c "INSERT INTO import_stats (fuente, started_at, mode, status, details) VALUES ('container-entrypoint', NOW(), 'startup', 'alive', jsonb_build_object('run_on_startup', '${RUN_ON_STARTUP:-not-set}', 'mode', '${MODE:-not-set}'))" \
+    -c "INSERT INTO import_stats (fuente, started_at, mode, details) VALUES ('container-entrypoint', NOW(), 'startup', jsonb_build_object('status', 'alive', 'run_on_startup', '${RUN_ON_STARTUP:-not-set}', 'env_mode', '${MODE:-not-set}'))" \
     > /dev/null 2>&1 || echo "[FATAL] heartbeat psql fail - DB no alcanzable o psql no instalado"
 
 echo "============================================================"
