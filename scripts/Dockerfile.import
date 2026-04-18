@@ -1,0 +1,15 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+RUN pip install --no-cache-dir \
+    psycopg2-binary \
+    datasets \
+    tqdm \
+    huggingface_hub
+
+COPY import_saij_huggingface.py /app/
+
+# El container corre el import y luego queda idle (dormido) para no reentrar
+# en loop. Reiniciar manualmente el servicio para volver a importar.
+CMD ["sh", "-c", "python /app/import_saij_huggingface.py && echo 'Import completado, sleeping...' && sleep infinity"]

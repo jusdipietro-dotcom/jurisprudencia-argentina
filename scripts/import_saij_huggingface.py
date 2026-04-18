@@ -28,10 +28,10 @@ DATASET_NAME = "marianbasti/jurisprudencia-Argentina-SAIJ"
 FUENTE = "saij"
 
 DB_CONFIG = {
-    "host": "76.13.71.141",
-    "port": 5434,
+    "host": os.environ.get("DB_HOST", "siteai-db"),
+    "port": int(os.environ.get("DB_PORT", "5432")),
     "dbname": os.environ.get("DB_NAME", "jurisprudencia"),
-    "user": os.environ.get("DB_USER", "juris_admin"),
+    "user": os.environ.get("DB_USER", "postgres"),
     "password": os.environ.get("DB_PASSWORD", ""),
 }
 
