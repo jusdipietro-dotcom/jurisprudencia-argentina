@@ -37,6 +37,9 @@ DB_CONFIG = {
 
 BATCH_SIZE = 1000
 STATS_EVERY = 10_000
+# Minimo de caracteres en texto_completo para considerar el fallo valido.
+# 0 = importar todos; 200+ = solo fallos con texto completo real (filtra stubs/sumarios)
+MIN_TEXTO_COMPLETO_CHARS = int(os.environ.get("MIN_TEXTO_COMPLETO_CHARS", "500"))
 
 SAIJ_BASE_URL = "http://www.saij.gob.ar/docs-f/fallos"
 
@@ -527,6 +530,15 @@ def run_import():
                 log.info(f"First record fields: {list(record.keys())}")
                 log.info(f"Sample record (first 5 fields): { {k: str(v)[:100] for k, v in list(record.items())[:5]} }")
                 first_logged = True
+
+            # FILTRO: solo importar fallos con texto completo real
+            if MIN_TEXTO_COMPLETO_CHARS > 0:
+                texto = safe_get(record, "texto-completo", "texto_completo", "textoCompleto")
+                if not texto or len(str(texto).strip()) < MIN_TEXTO_COMPLETO_CHARS:
+                    stats["skipped_no_texto"] = stats.get("skipped_no_texto", 0) + 1
+                    if stats["skipped_no_texto"] % 5000 == 0:
+                        pbar.set_postfix_str(f"sin_texto={stats['skipped_no_texto']:,} ins={stats['inserted']:,}")
+                    continue
 
             batch.append(record)
             stats["processed"] += 1
