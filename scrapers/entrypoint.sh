@@ -32,17 +32,20 @@ exec /app/update_all.sh "$@"
 WRAPPER
 chmod +x /app/run_with_env.sh
 
-# Crontab COMPLETO (9 fuentes)
+# Crontab — PRIORIDAD: BA + CABA (diarios). Otras fuentes con menor frecuencia.
 cat > /etc/cron.d/juris-cron << 'CRON'
-0 6 * * * /app/run_with_env.sh saij >> /var/log/juris-scraper.log 2>&1
-0 7 * * * /app/run_with_env.sh csjn >> /var/log/juris-scraper.log 2>&1
-30 7 * * * /app/run_with_env.sh caba >> /var/log/juris-scraper.log 2>&1
-0 8 * * 0 /app/run_with_env.sh juba >> /var/log/juris-scraper.log 2>&1
-30 8 * * 1 /app/run_with_env.sh scba >> /var/log/juris-scraper.log 2>&1
-0 9 * * 2 /app/run_with_env.sh pjn >> /var/log/juris-scraper.log 2>&1
-30 9 * * 3 /app/run_with_env.sh mendoza >> /var/log/juris-scraper.log 2>&1
-0 10 * * 4 /app/run_with_env.sh santafe >> /var/log/juris-scraper.log 2>&1
-30 10 * * 5 /app/run_with_env.sh tucuman >> /var/log/juris-scraper.log 2>&1
+# === PRIORITARIOS (diario) — BA + CABA ===
+0 6 * * * /app/run_with_env.sh caba >> /var/log/juris-scraper.log 2>&1
+30 6 * * * /app/run_with_env.sh juba >> /var/log/juris-scraper.log 2>&1
+0 7 * * * /app/run_with_env.sh scba >> /var/log/juris-scraper.log 2>&1
+# === Generales (diario) ===
+30 7 * * * /app/run_with_env.sh saij >> /var/log/juris-scraper.log 2>&1
+0 8 * * * /app/run_with_env.sh csjn >> /var/log/juris-scraper.log 2>&1
+# === Otras provincias (semanal) ===
+0 9 * * 1 /app/run_with_env.sh mendoza >> /var/log/juris-scraper.log 2>&1
+0 9 * * 3 /app/run_with_env.sh santafe >> /var/log/juris-scraper.log 2>&1
+0 9 * * 5 /app/run_with_env.sh tucuman >> /var/log/juris-scraper.log 2>&1
+0 10 * * 2 /app/run_with_env.sh pjn >> /var/log/juris-scraper.log 2>&1
 CRON
 chmod 0644 /etc/cron.d/juris-cron
 crontab /etc/cron.d/juris-cron
