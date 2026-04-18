@@ -10,6 +10,6 @@ RUN pip install --no-cache-dir \
 
 COPY import_saij_huggingface.py /app/
 
-# El container corre el import y luego queda idle (dormido) para no reentrar
-# en loop. Reiniciar manualmente el servicio para volver a importar.
-CMD ["sh", "-c", "python /app/import_saij_huggingface.py && echo 'Import completado, sleeping...' && sleep infinity"]
+# Wrapper que registra errores en heartbeat antes de morir.
+# -u = unbuffered (logs aparecen inmediatamente)
+CMD ["sh", "-c", "echo '[INIT] container arrancado' && python -u /app/import_saij_huggingface.py 2>&1; echo '[EXIT] script termino, sleeping...'; sleep infinity"]

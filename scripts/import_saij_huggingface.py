@@ -460,6 +460,21 @@ def flush_batch(conn, batch: list, stats: dict):
         log.error(f"Batch insert failed ({len(tuples)} records): {e}")
 
 
+def heartbeat(conn, status: str, details: dict = None):
+    """Inserta una fila de heartbeat en import_stats para tracking externo."""
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO import_stats (fuente, started_at, mode, status, details) "
+            "VALUES (%s, NOW(), %s, %s, %s)",
+            ("heartbeat", "preflight", status, json.dumps(details or {})),
+        )
+        conn.commit()
+        cur.close()
+    except Exception as e:
+        log.warning("heartbeat fail: %s", e)
+
+
 def run_import():
     """Main import function."""
     log.info("=" * 70)
@@ -471,6 +486,7 @@ def run_import():
     conn = psycopg2.connect(**DB_CONFIG)
     conn.set_client_encoding("UTF8")
     log.info("Connected to PostgreSQL.")
+    heartbeat(conn, "db_connected", {"db": DB_CONFIG['dbname'], "host": DB_CONFIG['host']})
 
     # Initialize tables
     init_db(conn)
@@ -481,12 +497,16 @@ def run_import():
 
     # Load dataset in streaming mode
     log.info("Loading HuggingFace dataset in streaming mode...")
+    heartbeat(conn, "loading_hf_dataset", {"dataset": DATASET_NAME})
     try:
         ds = load_dataset(DATASET_NAME, split="train", streaming=True)
+        heartbeat(conn, "hf_dataset_loaded_train_split")
     except Exception as e:
+        heartbeat(conn, "hf_train_split_failed", {"error": str(e)[:300]})
         log.error(f"Failed to load dataset: {e}")
         log.info("Trying without specifying split...")
         ds = load_dataset(DATASET_NAME, streaming=True)
+        heartbeat(conn, "hf_dataset_loaded_default")
         # Try to get the first available split
         if hasattr(ds, "keys"):
             split_name = list(ds.keys())[0]
