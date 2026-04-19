@@ -413,10 +413,17 @@ def scrape_year(conn, year: int):
 
 
 def main():
-    years = list(range(2015, 2027))
-    # Allow specifying years from command line
-    if len(sys.argv) > 1:
-        years = [int(y) for y in sys.argv[1:]]
+    # Aceptar --update/--full ademas de years explicitos
+    args = [a for a in sys.argv[1:] if a not in ("--update", "--full")]
+    is_update = "--update" in sys.argv
+    current_year = datetime.now().year
+    if is_update:
+        years_back = int(os.environ.get("UPDATE_YEARS", "1"))
+        years = list(range(current_year - years_back + 1, current_year + 1))
+    elif args:
+        years = [int(y) for y in args]
+    else:
+        years = list(range(2015, current_year + 1))
 
     conn = psycopg2.connect(**DB_CONFIG)
     log.info(f"Connected to database. Will scrape years: {years}")

@@ -419,12 +419,21 @@ def main():
     conn = psycopg2.connect(**DB_CONFIG)
     log.info("Connected to database")
 
-    year_from = 2015
-    year_to = 2026
-    if len(sys.argv) > 1:
-        year_from = int(sys.argv[1])
-    if len(sys.argv) > 2:
-        year_to = int(sys.argv[2])
+    # Aceptar flags estandar del sistema --update/--full ademas de year_from year_to
+    args = [a for a in sys.argv[1:] if a not in ("--update", "--full")]
+    is_update = "--update" in sys.argv
+    current_year = datetime.now().year
+    if is_update:
+        # Modo update: solo ultimo ano (o UPDATE_YEARS env)
+        years_back = int(os.environ.get("UPDATE_YEARS", "1"))
+        year_from = current_year - years_back + 1
+        year_to = current_year
+    elif args:
+        year_from = int(args[0])
+        year_to = int(args[1]) if len(args) > 1 else current_year
+    else:
+        year_from = 2015
+        year_to = current_year
 
     month_ranges = generate_month_ranges(year_from, year_to)
     log.info(f"Will scrape {len(month_ranges)} months from {year_from} to {year_to}")

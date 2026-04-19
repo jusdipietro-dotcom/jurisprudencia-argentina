@@ -434,11 +434,14 @@ def main():
     conn = psycopg2.connect(**DB_CONFIG)
     log.info("Connected to database")
 
-    # Select which tribunales to scrape
+    # Select which tribunales to scrape. Ignora --update/--full (siempre recorre
+    # todos los tribunales — cada tribunal tiene su propia paginacion y se corta
+    # cuando encuentra fallos ya insertados).
     tribunales = TRIBUNALES
-    if len(sys.argv) > 1:
+    args = [a for a in sys.argv[1:] if a not in ("--update", "--full")]
+    if args:
         # Filter by code prefix
-        codes = [a.upper() for a in sys.argv[1:]]
+        codes = [a.upper() for a in args]
         tribunales = [(c, n) for c, n in TRIBUNALES if c in codes]
 
     log.info(f"Will scrape {len(tribunales)} tribunal types")
