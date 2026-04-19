@@ -87,15 +87,27 @@ async def lifespan(app: FastAPI):
                 WITH DATA
                 """
             )
+            # Unique index requerido para REFRESH CONCURRENTLY (sin lockear lecturas)
+            await conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_voces_distinct_voz ON voces_distinct (voz)"
+            )
             await conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_voces_distinct_voz ON voces_distinct (LOWER(voz) text_pattern_ops)"
             )
             await conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_voces_distinct_count ON voces_distinct (count DESC)"
             )
-        logger.info("voces_distinct materialized view ensured.")
+            # Refresh en cada startup del container. Idempotente, rapido sobre ~10k rows.
+            # Si falla porque el MV esta vacio o es la primer creacion, cae al REFRESH sin CONCURRENTLY.
+            try:
+                await conn.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY voces_distinct")
+                logger.info("voces_distinct refreshed (concurrently).")
+            except Exception:
+                await conn.execute("REFRESH MATERIALIZED VIEW voces_distinct")
+                logger.info("voces_distinct refreshed (fallback).")
+        logger.info("voces_distinct materialized view ensured + refreshed.")
     except Exception as e:
-        logger.warning("Could not ensure voces_distinct materialized view: %s", e)
+        logger.warning("Could not ensure/refresh voces_distinct materialized view: %s", e)
 
     yield
     logger.info("Closing connection pool...")
