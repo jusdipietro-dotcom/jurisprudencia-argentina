@@ -49,14 +49,22 @@ heartbeat_finished() {
 }
 
 # Runner que captura exit_code y publica heartbeat con tail del log
+# Acepta args extra opcional como $4..N para flags especificos por scraper
 run_scraper() {
     local fuente="$1"
     local dir="$2"
     local script="$3"
+    shift 3
+    local extra_args="$@"
     local log_tmp="/tmp/scraper-${fuente}-$$.log"
     echo "[$(date '+%H:%M:%S')] ${fuente} update starting..."
     cd "$dir"
-    python "$script" $MODE_FLAG > "$log_tmp" 2>&1
+    # Si hay extra_args, usarlos sin MODE_FLAG (ya incluyen su propio modo)
+    if [ -n "$extra_args" ]; then
+        python "$script" $extra_args > "$log_tmp" 2>&1
+    else
+        python "$script" $MODE_FLAG > "$log_tmp" 2>&1
+    fi
     local rc=$?
     cat "$log_tmp"
     heartbeat_finished "$fuente" "$rc" "$log_tmp"
@@ -66,11 +74,29 @@ run_scraper() {
 
 heartbeat "starting"
 
-run_saij()    { run_scraper "saij"    /app/scrapers/saij         scraper_saij.py; }
+# SAIJ: si SAIJ_DATE_FROM seteado, hacer backfill explicito (e.g. 2020/01 a hoy).
+# De lo contrario, modo normal (--update incremental).
+run_saij() {
+    if [ -n "$SAIJ_DATE_FROM" ]; then
+        local saij_to="${SAIJ_DATE_TO:-$(date '+%Y/%m')}"
+        run_scraper "saij" /app/scrapers/saij scraper_saij.py --full --date-from "$SAIJ_DATE_FROM" --date-to "$saij_to"
+    else
+        run_scraper "saij" /app/scrapers/saij scraper_saij.py
+    fi
+}
+# SCBA: si SCBA_DATE_FROM seteado, backfill explicito
+run_scba_backfill() {
+    if [ -n "$SCBA_DATE_FROM" ]; then
+        local scba_to="${SCBA_DATE_TO:-$(date '+%Y/%m/%d')}"
+        run_scraper "scba" /app/scrapers/scba scraper_scba.py --full --date-from "$SCBA_DATE_FROM" --date-to "$scba_to"
+    else
+        run_scraper "scba" /app/scrapers/scba scraper_scba.py
+    fi
+}
 run_csjn()    { run_scraper "csjn"    /app/scrapers/csjn         scraper_csjn.py; }
 run_caba()    { run_scraper "caba"    /app/scrapers/caba         scraper_caba.py; }
 run_juba()    { run_scraper "juba"    /app/scrapers/juba         scraper_juba.py; }
-run_scba()    { run_scraper "scba"    /app/scrapers/scba         scraper_scba.py; }
+run_scba()    { run_scba_backfill; }
 run_pjn()     { run_scraper "pjn"     /app/scrapers/pjn          scraper_pjn.py; }
 run_mendoza() { run_scraper "mendoza" /app/scrapers/provinciales scraper_mendoza.py; }
 run_santafe() { run_scraper "santafe" /app/scrapers/provinciales scraper_santafe.py; }
