@@ -972,8 +972,8 @@ Examples:
         help="End date for TSJ search (DD/MM/YYYY)",
     )
     parser.add_argument(
-        "--days", type=int, default=90,
-        help="Days to look back in update mode (default: 90)",
+        "--days", type=int, default=int(os.environ.get("UPDATE_DAYS", "365")),
+        help="Days to look back in update mode (default: 365 or UPDATE_DAYS env)",
     )
     parser.add_argument(
         "--verbose", "-v", action="store_true",

@@ -833,7 +833,7 @@ def main():
 
             # Si DB vacia, scrapeamos solo los ultimos UPDATE_WINDOW fallos (no desde ID=1)
             # Los IDs viejos del sitio JUBA devuelven 500 y desperdician tiempo/requests.
-            UPDATE_WINDOW = 5000
+            UPDATE_WINDOW = int(os.environ.get("UPDATE_WINDOW", "30000"))
             if existing_max > 0:
                 start_id = existing_max + 1
             else:

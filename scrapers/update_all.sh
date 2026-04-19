@@ -92,15 +92,26 @@ case "$SOURCE" in
         run_tucuman
         ;;
     all)
-        run_saij
-        run_csjn
-        run_caba
-        run_juba
-        run_scba
-        run_pjn
-        run_mendoza
-        run_santafe
-        run_tucuman
+        # PARALELO: lanza todos los scrapers simultaneamente en background.
+        # Cada scraper mantiene su propio REQUEST_DELAY — no aumentamos la carga
+        # POR SITIO, solo en paralelo contra sitios DISTINTOS.
+        # Baja tiempo total de ~sum(X) a max(X).
+        echo "[$(date '+%H:%M:%S')] Lanzando 9 scrapers en paralelo (background)..."
+        run_saij    &
+        run_csjn    &
+        run_caba    &
+        run_juba    &
+        run_scba    &
+        run_pjn     &
+        run_mendoza &
+        run_santafe &
+        run_tucuman &
+        wait
+        echo "[$(date '+%H:%M:%S')] Todos los scrapers terminaron."
+        ;;
+    all-sequential)
+        # Fallback: modo viejo secuencial, por si la paralelizacion satura CPU/RAM.
+        run_saij; run_csjn; run_caba; run_juba; run_scba; run_pjn; run_mendoza; run_santafe; run_tucuman
         ;;
     *) echo "Unknown source: $SOURCE. Use: saij|csjn|caba|juba|scba|pjn|mendoza|santafe|tucuman|provinciales|all" ;;
 esac

@@ -384,13 +384,14 @@ def main():
     parser.add_argument("--fetch-text", action="store_true", help="Also fetch full text (slower)")
     args = parser.parse_args()
 
-    # Determine dates
+    # Determine dates. --update mira hacia atras UPDATE_DAYS (env, default 365).
     if args.date_from:
         date_from = args.date_from
     elif args.full:
         date_from = "2015/01/01"
     else:
-        date_from = (datetime.now() - timedelta(days=90)).strftime("%Y/%m/%d")
+        update_days = int(os.environ.get("UPDATE_DAYS", "365"))
+        date_from = (datetime.now() - timedelta(days=update_days)).strftime("%Y/%m/%d")
 
     date_to = args.date_to or datetime.now().strftime("%Y/%m/%d")
 
