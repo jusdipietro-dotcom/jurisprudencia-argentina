@@ -182,6 +182,49 @@ async def _estimate_count(conn, where_clause: str, params: list) -> int:
     return 0
 
 
+# Upper bound for the exact COUNT(*) used by /api/search. If it is exceeded the
+# endpoint falls back to the planner estimate (total_exact = False).
+COUNT_TIMEOUT_MS = 2000
+
+
+async def _exact_count(conn, where_clause: str, params: list) -> Optional[int]:
+    """
+    Exact COUNT(*) for a filtered query, bounded by a local statement_timeout.
+
+    Returns None when the statement is cancelled by the timeout. The count runs
+    inside its own transaction: on cancellation the context manager rolls it
+    back, so the connection is idle again (and SET LOCAL is discarded) before
+    the caller issues any further query on it.
+    """
+    try:
+        async with conn.transaction():
+            await conn.execute(
+                f"SET LOCAL statement_timeout = '{int(COUNT_TIMEOUT_MS)}ms'"
+            )
+            return await conn.fetchval(
+                f"SELECT COUNT(*) FROM {TABLE} WHERE {where_clause}", *params
+            )
+    except asyncpg.exceptions.QueryCanceledError:
+        logger.warning(
+            "Exact count exceeded %sms, falling back to planner estimate",
+            COUNT_TIMEOUT_MS,
+        )
+        return None
+
+
+async def _resolve_total(conn, where_clause: str, params: list) -> tuple[int, bool]:
+    """
+    Return (total, is_exact). Filtered queries get an exact COUNT(*) (the
+    planner estimate is badly off for full-text queries); unfiltered queries
+    and counts that hit COUNT_TIMEOUT_MS use the fast estimate.
+    """
+    if where_clause.strip():
+        exact = await _exact_count(conn, where_clause, params)
+        if exact is not None:
+            return int(exact), True
+    return await _estimate_count(conn, where_clause, params), False
+
+
 def _build_ts_query_safe(raw: str) -> str:
     """
     Convert a user query string into a safe tsquery expression.
@@ -303,7 +346,7 @@ async def search(
     params_data = params + [per_page, offset]
 
     async with pool.acquire() as conn:
-        total = await _estimate_count(conn, where_clause, params)
+        total, total_exact = await _resolve_total(conn, where_clause, params)
         rows = await conn.fetch(data_sql, *params_data)
 
         # --- Facets (aggregations) ------------------------------------------
@@ -368,6 +411,7 @@ async def search(
 
     response = {
         "total": total,
+        "total_exact": total_exact,
         "page": page,
         "per_page": per_page,
         "pages": math.ceil(total / per_page) if total else 0,
