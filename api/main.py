@@ -7,6 +7,7 @@ faceted filtering, pagination, and relevance scoring.
 
 import os
 import math
+import re
 import logging
 import time
 from datetime import date
@@ -212,6 +213,60 @@ async def _exact_count(conn, where_clause: str, params: list) -> Optional[int]:
         return None
 
 
+# Search-result snippets (ts_headline). Computed only for the rows of the page,
+# over at most HEADLINE_SOURCE_CHARS of each text, and bounded by a timeout:
+# if it is exceeded the results are returned without `fragmento`.
+HEADLINE_TIMEOUT_MS = 1500
+HEADLINE_TIMEOUT_PER_ROW_MS = 40  # a 100-row page gets 4s
+HEADLINE_SOURCE_CHARS = 60000
+HEADLINE_OPTIONS = (
+    "MaxFragments=2, MaxWords=35, MinWords=15, "
+    'StartSel=«, StopSel=», FragmentDelimiter=" … "'
+)
+_WHITESPACE = re.compile(r"\s+")
+
+
+async def _headlines(conn, query: str, ids: list[int]) -> dict[int, str]:
+    """
+    Map fallo id -> snippet of its text around the matched terms (marked «»).
+
+    Uses the full text when present, otherwise the sumario. When the match is
+    only in other fields (caratula, voces) the snippet is the start of the
+    text, without marks. Snippets are optional: returns {} if they exceed the
+    timeout or the database rejects them, instead of failing the search.
+    """
+    if not ids:
+        return {}
+    timeout_ms = max(HEADLINE_TIMEOUT_MS, HEADLINE_TIMEOUT_PER_ROW_MS * len(ids))
+    sql = f"""
+        SELECT id, ts_headline(
+            'spanish_unaccent',
+            LEFT(COALESCE(NULLIF(texto_completo, ''), sumario, ''), {int(HEADLINE_SOURCE_CHARS)}),
+            websearch_to_tsquery('spanish_unaccent', $1),
+            '{HEADLINE_OPTIONS}'
+        ) AS fragmento
+        FROM {TABLE} WHERE id = ANY($2::bigint[])
+    """
+    try:
+        async with conn.transaction():
+            await conn.execute(
+                f"SET LOCAL statement_timeout = '{int(timeout_ms)}ms'"
+            )
+            rows = await conn.fetch(sql, query, ids)
+    except asyncpg.exceptions.QueryCanceledError:
+        logger.warning("Snippets exceeded %sms, returning results without them",
+                       timeout_ms)
+        return {}
+    except asyncpg.exceptions.PostgresError as exc:
+        logger.warning("Snippets failed (%s), returning results without them",
+                       type(exc).__name__)
+        return {}
+    return {
+        r["id"]: _WHITESPACE.sub(" ", r["fragmento"]).strip()
+        for r in rows if r["fragmento"] and r["fragmento"].strip()
+    }
+
+
 async def _resolve_total(conn, where_clause: str, params: list) -> tuple[int, bool]:
     """
     Return (total, is_exact). Filtered queries get an exact COUNT(*) (the
@@ -327,7 +382,7 @@ async def search(
         order_by = "fecha DESC NULLS LAST"
 
     # --- Build SELECT columns -----------------------------------------------
-    # No ts_headline — highlighting done in frontend JS for speed
+    # Snippets (`fragmento`) are added after the page is fetched; see _headlines.
     select_cols = "id, fuente, tribunal, jurisdiccion, materia, fecha, caratula, actor, demandado, magistrados, voces, url_original, LEFT(sumario, 500) AS sumario"
 
     if has_fts:
@@ -348,6 +403,10 @@ async def search(
     async with pool.acquire() as conn:
         total, total_exact = await _resolve_total(conn, where_clause, params)
         rows = await conn.fetch(data_sql, *params_data)
+        snippets = (
+            await _headlines(conn, q.strip(), [r["id"] for r in rows])
+            if has_fts else {}
+        )
 
         # --- Facets (aggregations) ------------------------------------------
         # Run lightweight facet queries only when result set is filtered
@@ -407,7 +466,9 @@ async def search(
     for k in filters:
         filters[k].sort(key=lambda x: x["count"], reverse=True)
 
-    results = [_row_to_dict(r) for r in rows]
+    results = [
+        {**_row_to_dict(r), "fragmento": snippets.get(r["id"])} for r in rows
+    ]
 
     response = {
         "total": total,
@@ -418,7 +479,9 @@ async def search(
         "results": results,
         "filters": filters,
     }
-    set_cache(cache_key, response)
+    # Don't cache a page whose snippets were dropped (timeout/error): retry them.
+    if not (has_fts and rows and not snippets):
+        set_cache(cache_key, response)
     return response
 
 
